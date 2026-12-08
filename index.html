@@ -143,6 +143,10 @@ import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
 /* ================= 1. UTILS ================= */
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,9);
+/* FIX #1: ids from imported files may end up in HTML attributes, so keep only letters, digits, _ and - */
+const safeId=(v,n=20)=>String(v==null?'':v).replace(/[^\w-]/g,'').slice(0,n);
+/* FIX #5: localStorage can throw (private mode, blocked storage), so never touch it directly */
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const rd=(v,n=2)=>Math.round(v*10**n)/10**n;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -179,18 +183,25 @@ toilet:{n:'Toilet',w:.4,h:.83,d:.65,mat:'paint',color:'#f6f8fa'},shower:{n:'Show
 bathtub:{n:'Bathtub',w:1.6,h:.55,d:.75,mat:'paint',color:'#f6f8fa'},bsink:{n:'Bathroom Sink',w:.6,h:.85,d:.45,mat:'paint',color:'#f6f8fa'},
 plant:{n:'Plant',w:.4,h:1,d:.4,mat:'paint',color:'#c7753f'},lamp:{n:'Floor Lamp',w:.35,h:1.5,d:.35,mat:'metal',color:'#2c2f33'},
 frame:{n:'Wall Decoration',w:.8,h:.6,d:.04,y:1.4,mat:'wood',color:'#6f8fae'},curtain:{n:'Curtains',w:1.4,h:2.2,d:.1,y:.2,mat:'fabric',color:'#b9a7c9'},
-rug:{n:'Rug',w:2,h:.02,d:1.4,mat:'fabric',color:'#a86b5c'},model:{n:'Model',w:1,h:1,d:1,mat:'paint',color:'#cccccc'}};
+rug:{n:'Rug',w:2,h:.02,d:1.4,mat:'fabric',color:'#a86b5c'},/* NEW objects */
+tv:{n:'TV',w:1.1,h:.7,d:.22,mat:'metal',color:'#2b2e33'},tvstand:{n:'TV Stand',w:1.6,h:.5,d:.4,mat:'wood',color:'#8b6a4a'},
+bedside:{n:'Bedside Table',w:.45,h:.5,d:.4,mat:'wood',color:'#a98260'},dresser:{n:'Dresser',w:1.2,h:.85,d:.45,mat:'wood',color:'#b08a5e'},
+washer:{n:'Washing Machine',w:.6,h:.85,d:.6,mat:'paint',color:'#eef1f4'},ac:{n:'Air Conditioner',w:.9,h:.3,d:.2,y:2.1,mat:'paint',color:'#f4f6f8'},
+fan:{n:'Ceiling Fan',w:1.2,h:.35,d:1.2,y:2.45,mat:'wood',color:'#9c7650'},tree:{n:'Tree',w:1.4,h:3,d:1.4,mat:'wood',color:'#6b4a2f'},
+model:{n:'Model',w:1,h:1,d:1,mat:'paint',color:'#cccccc'}};
 const STRUCT=new Set(['room','wall','floor','door','window','stairs','roof','column']);
 const AFFECT=new Set(['room','wall','door','window']);
 const ROOMS={'Living Room':[5,4,2.8,'wood','#b88a5a'],'Bedroom':[3.5,3.5,2.8,'wood','#c19a6b'],'Kitchen':[3,3.5,2.8,'tiles','#d8d4cc'],'Bathroom':[2,2.5,2.8,'tiles','#cfd9de'],'Dining Room':[3.5,3.5,2.8,'wood','#a9794b'],'Garage':[3.2,6,2.6,'concrete','#8e8e8b'],'Balcony':[3,1.5,1.1,'tiles','#c9c2b6'],'Hallway':[1.2,4,2.8,'wood','#b88a5a']};
 const PRE={wood:{c:'#a9794b',r:.7,mt:0,t:'wood'},concrete:{c:'#9d9d9a',r:.95,mt:0,t:'concrete'},tiles:{c:'#e9e7e1',r:.3,mt:0,t:'tiles'},glass:{c:'#a8d8ea',r:.05,mt:0,o:.35},metal:{c:'#b8bfc7',r:.35,mt:.9},brick:{c:'#b4553b',r:.9,mt:0,t:'brick'},paint:{c:'#f1ede4',r:.9,mt:0},marble:{c:'#ecebea',r:.2,mt:0,t:'marble'},roof:{c:'#8a3b2e',r:.8,mt:0,t:'roof'},fabric:{c:'#7a8a99',r:.97,mt:0}};
 const PNAME={wood:'Wood',concrete:'Concrete',tiles:'Ceramic tiles',glass:'Glass',metal:'Metal',brick:'Brick',paint:'Painted',marble:'Marble',roof:'Roofing',fabric:'Fabric'};
 const CAT={
-Build:[['Add Room','room'],['Add Wall','wall'],['Add Floor','floor'],['Add Door','door'],['Add Window','window'],['Add Stairs','stairs'],['Add Roof','roof'],['Add Column','column']],
-Furniture:[['Double Bed','bed'],['Single Bed','bed1'],['Sofa','sofa'],['Armchair','armchair'],['Coffee Table','coffee'],['Desk','desk'],['Chair','chair'],['Cabinet','cabinet'],['Wardrobe','wardrobe'],['Bookshelf','shelf']],
+Build:[['Add Room','room'],['Add Wall','wall'],['Add Floor','floor'],['Add Door','door'],['Add Window','window'],['Add Stairs','stairs'],['Add Roof','roof'],['Add Column','column'],['Add Sliding Door','sdoor'],['Add L-Shaped Stairs','lstairs']],
+Furniture:[['Double Bed','bed'],['Single Bed','bed1'],['Sofa','sofa'],['Armchair','armchair'],['Coffee Table','coffee'],['Desk','desk'],['Chair','chair'],['Cabinet','cabinet'],['Wardrobe','wardrobe'],['Bookshelf','shelf'],['TV Stand','tvstand'],['Bedside Table','bedside'],['Dresser','dresser']],
 Kitchen:[['Refrigerator','fridge'],['Kitchen Counter','counter'],['Sink','ksink'],['Stove','stove'],['Dining Table','dtable']],
 Bathroom:[['Toilet','toilet'],['Shower','shower'],['Bathtub','bathtub'],['Bathroom Sink','bsink']],
 Decoration:[['Plants','plant'],['Lamps','lamp'],['Wall Decorations','frame'],['Curtains','curtain'],['Rugs','rug']],
+Appliances:[['TV','tv'],['Washing Machine','washer'],['Air Conditioner','ac'],['Ceiling Fan','fan']],
+Exterior:[['Tree','tree']],
 Materials:[['Wood','wood'],['Concrete','concrete'],['Tiles','tiles'],['Glass','glass'],['Metal','metal'],['Brick','brick'],['Paint','paint'],['Marble','marble'],['Roofing','roof']],
 Upload:[['Upload House Photo','photo'],['Upload Reference Image','ref'],['Upload 3D Model (GLB/OBJ)','model']]};
 
@@ -217,7 +228,7 @@ function cy(g,rt,rb,h,x,yb,z,mat,seg=18){const m=new THREE.Mesh(new THREE.Cylind
 function sp(g,r,x,y,z,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),mat);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m}
 const roomWalls=it=>[[0,-it.d/2+WT/2,0,it.w],[0,it.d/2-WT/2,0,it.w],[it.w/2-WT/2,0,Math.PI/2,it.d-2*WT],[-it.w/2+WT/2,0,Math.PI/2,it.d-2*WT]];
 function opsFor(it,cx,cz,a,len){const c=Math.cos(it.rot),s=Math.sin(it.rot),wx=it.x+cx*c+cz*s,wz=it.z-cx*s+cz*c,A=it.rot+a,ux=Math.cos(A),uz=-Math.sin(A),nx=Math.sin(A),nz=Math.cos(A),out=[];
- for(const o of P.items){if((o.type!=='door'&&o.type!=='window')||o.floor!==it.floor||o.hidden)continue;const vx=o.x-wx,vz=o.z-wz,pu=vx*ux+vz*uz,pn=vx*nx+vz*nz;if(Math.abs(pn)>.3||Math.abs(Math.sin(o.rot-A))>.35)continue;
+ for(const o of P.items){if((o.type!=='door'&&o.type!=='window')||o.floor!==it.floor||!vis(o))continue;const vx=o.x-wx,vz=o.z-wz,pu=vx*ux+vz*uz,pn=vx*nx+vz*nz;if(Math.abs(pn)>.3||Math.abs(Math.sin(o.rot-A))>.35)continue;
   const a0=Math.max(-len/2,pu-o.w/2),a1=Math.min(len/2,pu+o.w/2);if(a1-a0<.05)continue;const oy=o.y-it.y;out.push([a0,a1,clamp(oy,0,it.h),clamp(oy+o.h,0,it.h)])}
  return out.sort((p,q)=>p[0]-q[0])}
 function wallPieces(g,M,it,cx,cz,a,len,h,t){const vert=Math.abs(Math.sin(a))>.5,dx=Math.cos(a),dz=-Math.sin(a);
@@ -227,14 +238,31 @@ function labelTex(t,sub){const c=document.createElement('canvas');c.width=512;c.
 function chairP(g,M,x,z,f){bx(g,.42,.05,.42,x,.43,z,M);bx(g,.42,.42,.05,x,.48,z-f*.185,M);for(const a of[-1,1])for(const b of[-1,1])bx(g,.04,.43,.04,x+a*.18,0,z+b*.18,M)}
 function tableLike(g,M,W,H,D,th=.05){bx(g,W,th,D,0,H-th,0,M);for(const a of[-1,1])for(const b of[-1,1])bx(g,.06,H-th,.06,a*(W/2-.06),0,b*(D/2-.06),M)}
 const metal=()=>F('#b9c0c7',.3,.9),wht=()=>F('#f6f8fa',.25),dark=()=>F('#262626',.6);
+/* L-shaped stairs: flight A, a square landing at the corner, then flight B turning 90 degrees */
+function lStairs(g,it,M){
+ const{w,h,d}=it,sw=Math.min(1.1,Math.min(w,d)/2),n=Math.max(4,Math.round(h/.18)),n1=Math.floor((n-1)/2),n2=n-1-n1,rise=h/n,
+  ax=-w/2+sw/2,LA=d-sw,LB=w-sw;
+ for(let i=0;i<n1;i++)bx(g,sw,(i+1)*rise,LA/n1,ax,0,-d/2+(i+.5)*LA/n1,M);
+ bx(g,sw,(n1+1)*rise,sw,ax,0,d/2-sw/2,M);
+ for(let j=0;j<n2;j++)bx(g,LB/n2,(n1+2+j)*rise,sw,-w/2+sw+(j+.5)*LB/n2,0,d/2-sw/2,M)}
 const BUILD={
 room(g,it,M){const FM=own(g,mkMat({m:it.fmat,c:it.fcolor}));bx(g,it.w,.2,it.d,0,-.2,0,FM);for(const[cx,cz,a,len]of roomWalls(it))wallPieces(g,M,it,cx,cz,a,len,it.h,WT);
  const lt=own(g,labelTex(it.label||'Room',fmt2(it.w*it.d))),lw=Math.max(.5,Math.min(it.w-.4,3.2)),pm=own(g,new THREE.MeshBasicMaterial({map:lt,transparent:true,depthWrite:false}));pm.userData.keep=true;const p=new THREE.Mesh(new THREE.PlaneGeometry(lw,lw/2),pm);p.rotation.x=-Math.PI/2;p.position.y=.012;g.add(p)},
 wall(g,it,M){wallPieces(g,M,it,0,0,0,it.w,it.h,it.d)},
 floor(g,it,M){bx(g,it.w,.2,it.d,0,-.2,0,M)},
-door(g,it,M){const{w,h,d}=it,j=.06;bx(g,j,h,d,-w/2+j/2,0,0,M);bx(g,j,h,d,w/2-j/2,0,0,M);bx(g,w,j,d,0,h-j,0,M);bx(g,w-2*j,h-j,.04,0,0,0,M);sp(g,.03,w/2-.13,Math.min(1,h*.48),.045,metal());sp(g,.03,w/2-.13,Math.min(1,h*.48),-.045,metal())},
+door(g,it,M){const{w,h,d}=it,j=.06;
+ if(it.style==='slide'){/* sliding glass door: fixed frame, two panels on separate tracks */
+  const gl=F('#a8d8ea',.05,0,.35),pw=(w-2*j)/2+.03,pt=h-j-.03;
+  bx(g,j,h,d,-w/2+j/2,0,0,M);bx(g,j,h,d,w/2-j/2,0,0,M);bx(g,w,j,d,0,h-j,0,M);bx(g,w-2*j,.03,d,0,0,0,M);
+  for(const sg of[-1,1]){const px=sg*((w-2*j)/2-pw/2),pz=sg*d*.2;
+   bx(g,pw,.04,.03,px,.03,pz,M);bx(g,pw,.04,.03,px,h-j-.04,pz,M);
+   for(const e of[-1,1])bx(g,.04,pt,.03,px+e*(pw/2-.02),.03,pz,M);
+   bx(g,pw-.08,h-j-.11,.01,px,.07,pz,gl);
+   bx(g,.015,.18,.015,px-sg*(pw/2-.05),h*.42,pz+sg*.02,metal())}
+  return}
+ bx(g,j,h,d,-w/2+j/2,0,0,M);bx(g,j,h,d,w/2-j/2,0,0,M);bx(g,w,j,d,0,h-j,0,M);bx(g,w-2*j,h-j,.04,0,0,0,M);sp(g,.03,w/2-.13,Math.min(1,h*.48),.045,metal());sp(g,.03,w/2-.13,Math.min(1,h*.48),-.045,metal())},
 window(g,it,M){const{w,h,d}=it,j=.06;bx(g,j,h,d,-w/2+j/2,0,0,M);bx(g,j,h,d,w/2-j/2,0,0,M);bx(g,w,j,d,0,0,0,M);bx(g,w,j,d,0,h-j,0,M);bx(g,w-2*j,h-2*j,.02,0,j,0,F('#a8d8ea',.05,0,.35));bx(g,.03,h-2*j,.04,0,j,0,M);bx(g,w+.12,.04,d+.1,0,-.04,0,M)},
-stairs(g,it,M){const n=Math.max(2,Math.round(it.h/.18));for(let i=0;i<n;i++){const hh=(i+1)*it.h/n;bx(g,it.w,hh,it.d/n,0,0,-it.d/2+(i+.5)*it.d/n,M)}},
+stairs(g,it,M){if(it.style==='L')return lStairs(g,it,M);const n=Math.max(2,Math.round(it.h/.18));for(let i=0;i<n;i++){const hh=(i+1)*it.h/n;bx(g,it.w,hh,it.d/n,0,0,-it.d/2+(i+.5)*it.d/n,M)}},
 roof(g,it,M){M.side=THREE.DoubleSide;const{w,h,d}=it;let geo;
  if(it.rtype==='hip'){geo=new THREE.ConeGeometry(.5,1,4,1);geo.rotateY(Math.PI/4);geo.scale(w*Math.SQRT2,h,d*Math.SQRT2);geo.translate(0,h/2,0)}
  else{const x=w/2,z=d/2,P_=[[-x,0,z],[x,0,z],[x,h,0],[-x,h,0],[x,0,-z],[-x,0,-z],[-x,h,0],[x,h,0]],tri=[];const q=(a,b,c,e)=>tri.push(P_[a],P_[b],P_[c],P_[a],P_[c],P_[e]);q(0,1,2,3);q(4,5,6,7);tri.push([-x,0,-z],[-x,0,z],[-x,h,0],[x,0,z],[x,0,-z],[x,h,0]);
@@ -258,6 +286,14 @@ toilet(g,it,M,W,H,D){const w=wht();bx(g,.38,.4,.18,0,.4,-D/2+.09,w);bx(g,.4,.03,
 shower(g,it,M,W,H,D){const gl=F('#a8d8ea',.05,0,.3);bx(g,W,.08,D,0,0,0,F('#e6eaee'));bx(g,W,H-.1,.02,0,.08,D/2-.01,gl);bx(g,.02,H-.1,D,W/2-.01,.08,0,gl);bx(g,.04,H,.04,W/2-.02,0,D/2-.02,metal());bx(g,W,.03,.03,0,H-.03,D/2-.02,metal());bx(g,.03,.03,D,W/2-.02,H-.03,0,metal());const x=-W/2+.12,z=-D/2+.1;cy(g,.012,.012,1.9,x,0,z,metal());bx(g,.12,.015,.015,x+.06,1.9,z,metal());cy(g,.08,.08,.02,x+.12,1.88,z,metal())},
 bathtub(g,it,M,W,H,D){const w=wht();bx(g,W,.1,D,0,0,0,w);for(const s of[-1,1])bx(g,W,H-.1,.08,0,.1,s*(D/2-.04),w);for(const s of[-1,1])bx(g,.08,H-.1,D-.16,s*(W/2-.04),.1,0,w);bx(g,W-.2,.01,D-.2,0,.3,0,F('#8fc9e8',.1,0,.55));cy(g,.015,.015,.2,-W/2+.15,H,0,metal());bx(g,.02,.02,.1,-W/2+.15,H+.18,.05,metal())},
 bsink(g,it,M,W,H,D){const w=wht();cy(g,.07,.09,.7,0,0,-.04,w);bx(g,W,.13,D,0,.72,0,w);bx(g,W-.14,.012,D-.14,0,H-.004,0,F('#cdd7dd',.2));cy(g,.012,.012,.12,0,H,-D/2+.06,metal());bx(g,.015,.015,.07,0,H+.11,-D/2+.09,metal())},
+tv(g,it,M,W,H,D){const bk=dark();bx(g,W*.34,.02,D,0,0,0,bk);bx(g,.05,H*.2,.05,0,.02,-D*.1,bk);const py=H*.22;bx(g,W,H-py,.04,0,py,-D*.1,M);bx(g,W-.05,H-py-.05,.006,0,py+.025,-D*.1+.021,F('#0c1016',.12,.3))},
+tvstand(g,it,M,W,H,D){for(const a of[-1,1])for(const b of[-1,1])cy(g,.02,.02,.1,a*(W/2-.06),0,b*(D/2-.05),M);bx(g,W,.04,D,0,H-.04,0,M);bx(g,W,.03,D,0,.1,0,M);for(const x of[-W/2+.015,0,W/2-.015])bx(g,.03,H-.14,D,x,.13,0,M);bx(g,W-.06,H-.14,.01,0,.13,-D/2+.005,M)},
+bedside(g,it,M,W,H,D){for(const a of[-1,1])for(const b of[-1,1])cy(g,.015,.015,.08,a*(W/2-.04),0,b*(D/2-.04),M);bx(g,W,H-.08,D,0,.08,0,M);const k=metal();for(const f of[.3,.7])sp(g,.014,0,.08+(H-.08)*f,D/2+.018,k);bx(g,W-.04,.008,.006,0,.08+(H-.08)*.5,D/2+.001,dark())},
+dresser(g,it,M,W,H,D){for(const a of[-1,1])for(const b of[-1,1])cy(g,.02,.02,.1,a*(W/2-.06),0,b*(D/2-.05),M);bx(g,W,H-.1,D,0,.1,0,M);const k=metal();for(let i=0;i<3;i++){const y0=.1+(H-.1)*i/3;if(i)bx(g,W-.04,.008,.006,0,y0,D/2+.001,dark());for(const s of[-1,1])sp(g,.016,s*W*.22,y0+(H-.1)/6,D/2+.02,k)}},
+washer(g,it,M,W,H,D){bx(g,W,H,D,0,0,0,M);bx(g,W-.1,.1,.01,0,H-.14,D/2+.004,F('#c7ced4',.4));sp(g,.02,W*.28,H-.09,D/2+.02,metal());const r=cy(g,.2,.2,.04,0,0,D/2,F('#9aa4ad',.3,.8));r.rotation.x=Math.PI/2;r.position.set(0,H*.45,D/2+.005);const gl=cy(g,.16,.16,.03,0,0,D/2,F('#7fb3c8',.05,0,.55));gl.rotation.x=Math.PI/2;gl.position.set(0,H*.45,D/2+.02)},
+ac(g,it,M,W,H,D){bx(g,W,H*.82,D,0,H*.18,0,M);bx(g,W-.08,.025,D*.85,0,.04,D*.05,F('#dfe4e8',.5));bx(g,W-.12,.012,.01,0,.095,D/2+.002,dark());sp(g,.007,W/2-.07,H*.62,D/2+.004,F('#47d17a',.4))},
+fan(g,it,M,W,H,D){const bk=dark();cy(g,.015,.015,.2,0,H-.2,0,metal());cy(g,.085,.085,.07,0,.1,0,bk);cy(g,.06,.04,.06,0,.04,0,F('#f3ead2',.5));const L=W/2-.1;for(let i=0;i<4;i++){const a=i*Math.PI/2,m=bx(g,L,.012,.13,0,.115,0,M);m.position.set(Math.cos(a)*(L/2+.08),.121,Math.sin(a)*(L/2+.08));m.rotation.y=-a}},
+tree(g,it,M,W,H,D){cy(g,.07,.11,H*.5,0,0,0,M);const a=F('#3f8b4a',.9),b=F('#4f9d55',.9);for(const[x,y,z,r,m]of[[0,.62,0,.34,a],[.22,.74,.08,.24,b],[-.22,.72,-.1,.26,a],[0,.9,0,.22,b],[.05,.6,-.22,.2,b]])sp(g,r*W,x*W,y*H,z*D,m)},
 plant(g,it,M){cy(g,.15,.11,.3,0,0,0,M);cy(g,.14,.14,.02,0,.3,0,F('#3b2a1c'));cy(g,.015,.015,.4,0,.3,0,F('#4a6b3a'));const gr=F('#3f8b4a',.9);for(const[x,y,z,r]of[[0,.65,0,.2],[.1,.85,.05,.15],[-.1,.78,-.05,.16],[0,1-.12,0,.12],[.12,.55,-.08,.13],[-.12,.55,.08,.13]])sp(g,r,x,y,z,gr)},
 lamp(g,it,M){cy(g,.15,.15,.03,0,0,0,M);cy(g,.015,.015,1.25,0,.03,0,M);const sm=own(g,new THREE.MeshStandardMaterial({color:'#f3e3c3',emissive:'#ffcf8a',emissiveIntensity:.35,roughness:.9,side:THREE.DoubleSide}));const sh=cy(g,.1,.17,.25,0,1.25,0,sm);sh.userData.shade=true;const L=new THREE.PointLight(0xffd9a0,0,7,2);L.position.set(0,1.3,0);g.add(L);LIGHTS.set(g,[L])},
 frame(g,it,M,W,H,D){bx(g,W,H,D,0,0,0,F('#4a3626'));bx(g,W-.1,H-.1,D+.004,0,.05,0,M);bx(g,W-.1,(H-.1)*.4,D+.006,0,.05,0,F('#d9c9a3'))},
@@ -323,7 +359,7 @@ function disposeObj(g){g.traverse(o=>{if(o.geometry&&!o.geometry.userData.shared
 function rebuildAll(){G.forEach(g=>{world.remove(g);disposeObj(g)});G.clear();P.items.forEach(rebuild);syncSel();invalidate()}
 function rebuildStruct(fid,skip){for(const o of P.items)if(o.floor===fid&&(o.type==='room'||o.type==='wall')&&o.id!==skip)rebuild(o)}
 function refresh(it){rebuild(it);if(AFFECT.has(it.type))rebuildStruct(it.floor,it.id);draw2D();invalidate()}
-function applyVisibility(){P.items.forEach(it=>{const g=G.get(it.id);if(g)g.visible=vis(it)});syncSel();invalidate()}
+function applyVisibility(){/* FIX #3: rebuild walls so openings follow the visible doors and windows */P.floors.forEach(f=>rebuildStruct(f.id));P.items.forEach(it=>{const g=G.get(it.id);if(g)g.visible=vis(it)});syncSel();invalidate()}
 function syncSel(){const it=sel(),g=it&&G.get(it.id);if(g&&g.visible&&!it.locked&&!walk.on&&!DISP.preview){if(tc.object!==g)tc.attach(g)}else tc.detach();bhUpdate();invalidate()}
 function select(id){selId=id;syncSel();renderProps();renderObjList();draw2D();st();if(id)tab('props')}
 /* picking */
@@ -352,11 +388,14 @@ let last=performance.now();
 
 /* ================= 6. ITEMS & HISTORY ================= */
 const H={s:[],i:-1};
-const snapshot=()=>JSON.stringify({f:P.floors,it:P.items,c:P.cur});
+/* FIX #2: textures are big base64 strings. History stores a short '@key' and the real data lives in these maps */
+const T2K=new Map(),K2T=new Map();
+const texToKey=d=>{let k=T2K.get(d);if(!k){k='t'+K2T.size;T2K.set(d,k);K2T.set(k,d)}return k};
+const snapshot=()=>JSON.stringify({f:P.floors,it:P.items.map(i=>i.tex?{...i,tex:'@'+texToKey(i.tex)}:i),c:P.cur});
 function commit(){const s=snapshot();if(H.s[H.i]!==s){H.s=H.s.slice(0,H.i+1);H.s.push(s);if(H.s.length>120)H.s.shift();H.i=H.s.length-1}histUI();scheduleSave()}
 function undo(){if(H.i>0){H.i--;restore(H.s[H.i])}}
 function redo(){if(H.i<H.s.length-1){H.i++;restore(H.s[H.i])}}
-function restore(s){const o=JSON.parse(s);P.floors=o.f;P.items=o.it;P.cur=o.c;if(!P.items.some(i=>i.id===selId))selId=null;rebuildAll();select(selId);renderScene();draw2D();histUI();scheduleSave()}
+function restore(s){const o=JSON.parse(s);o.it.forEach(i=>{if(typeof i.tex==='string'&&i.tex[0]==='@'){const d=K2T.get(i.tex.slice(1));if(d)i.tex=d;else delete i.tex}});P.floors=o.f;P.items=o.it;P.cur=o.c;if(!P.items.some(i=>i.id===selId))selId=null;rebuildAll();select(selId);renderScene();draw2D();histUI();scheduleSave()}
 function histUI(){const u=$('[data-id=undo]'),r=$('[data-id=redo]');if(u)u.disabled=H.i<=0;if(r)r.disabled=H.i>=H.s.length-1}
 function spot(){let x,z;if(mode==='2d'){[x,z]=toW(cv2.clientWidth/2,cv2.clientHeight/2)}else{x=controls.target.x;z=controls.target.z}const sn=v=>P.snapOn?Math.round(v/P.snap)*P.snap:v;x=sn(x);z=sn(z);let n=0;while(n++<30&&P.items.some(o=>o.floor===P.cur&&Math.abs(o.x-x)<.2&&Math.abs(o.z-z)<.2)){x+=.5;z+=.5}return[x,z]}
 function addItem(type,o={},pick_=true,silent=false){const d=DEF[type],[x,z]=o.x!=null?[o.x,o.z]:spot();const it={id:uid(),type,name:d.n,floor:P.cur,x,y:d.y||0,z,rot:0,w:d.w,h:d.h,d:d.d,mat:d.mat,color:d.color,locked:false,hidden:false,...(type==='room'?{fmat:d.fmat,fcolor:d.fcolor,label:d.label}:{}),...(type==='roof'?{rtype:'gable'}:{}),...o};if(P.renov.base)it.ext=true;P.items.push(it);if(silent){rebuild(it);return it}refresh(it);if(pick_)select(it.id);renderObjList();commit();if(innerWidth<900)closePanels();return it}
@@ -387,8 +426,12 @@ function drawItem(c,it,T,px,alpha=1,live=false){c.save();c.globalAlpha=alpha;c.t
  if(t==='room'){c.fillStyle=T.room;c.fillRect(-hw,-hd,w,d);c.strokeStyle=T.wall;c.lineWidth=WT;c.strokeRect(-hw+WT/2,-hd+WT/2,w-WT,d-WT);c.strokeStyle=T.dim;c.lineWidth=px;c.beginPath();c.moveTo(-hw,-hd-.25);c.lineTo(hw,-hd-.25);c.moveTo(-hw,-hd-.18);c.lineTo(-hw,-hd-.32);c.moveTo(hw,-hd-.18);c.lineTo(hw,-hd-.32);c.moveTo(-hw-.25,-hd);c.lineTo(-hw-.25,hd);c.moveTo(-hw-.18,-hd);c.lineTo(-hw-.32,-hd);c.moveTo(-hw-.18,hd);c.lineTo(-hw-.32,hd);c.stroke();dimTxt(c,it,0,-hd-.42,fmt(w),0,T,px);dimTxt(c,it,-hw-.42,0,fmt(d),1,T,px)}
  else if(t==='floor'){c.fillStyle=T.furn;c.fillRect(-hw,-hd,w,d);c.setLineDash([6*px,4*px]);c.strokeStyle=T.furnS;c.lineWidth=px;c.strokeRect(-hw,-hd,w,d)}
  else if(t==='wall'){c.fillStyle=T.wall;c.fillRect(-hw,-hd,w,d);dimTxt(c,it,0,-hd-.2,fmt(w),0,T,px)}
- else if(t==='door'){c.fillStyle=T.bg;c.fillRect(-hw,-hd-.01,w,d+.02);c.strokeStyle=T.door;c.lineWidth=2*px;c.beginPath();c.moveTo(-hw,0);c.lineTo(-hw,-w);c.moveTo(hw,0);c.arc(-hw,0,w,0,-Math.PI/2,true);c.stroke()}
+ else if(t==='door'){c.fillStyle=T.bg;c.fillRect(-hw,-hd-.01,w,d+.02);c.strokeStyle=T.door;c.lineWidth=2*px;if(it.style==='slide'){c.beginPath();c.rect(-hw,-d*.35,w*.55,d*.3);c.rect(hw-w*.55,d*.05,w*.55,d*.3);c.stroke()}else{c.beginPath();c.moveTo(-hw,0);c.lineTo(-hw,-w);c.moveTo(hw,0);c.arc(-hw,0,w,0,-Math.PI/2,true);c.stroke()}}
  else if(t==='window'){c.fillStyle=T.bg;c.fillRect(-hw,-hd-.01,w,d+.02);c.strokeStyle=T.win;c.lineWidth=2*px;c.beginPath();for(const y of[-d/4,0,d/4]){c.moveTo(-hw,y);c.lineTo(hw,y)}c.stroke()}
+ else if(t==='stairs'&&it.style==='L'){const sw=Math.min(1.1,Math.min(w,d)/2),n=Math.max(4,Math.round(it.h/.18)),n1=Math.floor((n-1)/2),n2=n-1-n1;
+  c.beginPath();c.moveTo(-hw,-hd);c.lineTo(-hw+sw,-hd);c.lineTo(-hw+sw,hd-sw);c.lineTo(hw,hd-sw);c.lineTo(hw,hd);c.lineTo(-hw,hd);c.closePath();c.fillStyle=T.furn;c.fill();c.strokeStyle=T.furnS;c.lineWidth=px;c.stroke();
+  c.beginPath();for(let i=1;i<n1;i++){const y=-hd+i*(d-sw)/n1;c.moveTo(-hw,y);c.lineTo(-hw+sw,y)}for(let j=1;j<n2;j++){const x=-hw+sw+j*(w-sw)/n2;c.moveTo(x,hd-sw);c.lineTo(x,hd)}
+  c.moveTo(-hw+sw/2,-hd+.2);c.lineTo(-hw+sw/2,hd-sw/2);c.lineTo(hw-.2,hd-sw/2);c.lineTo(hw-.38,hd-sw/2-.12);c.moveTo(hw-.2,hd-sw/2);c.lineTo(hw-.38,hd-sw/2+.12);c.stroke()}
  else if(t==='stairs'){c.fillStyle=T.furn;c.fillRect(-hw,-hd,w,d);c.strokeStyle=T.furnS;c.lineWidth=px;c.strokeRect(-hw,-hd,w,d);const n=Math.max(2,Math.round(it.h/.18));c.beginPath();for(let i=1;i<n;i++){c.moveTo(-hw,-hd+i*d/n);c.lineTo(hw,-hd+i*d/n)}c.moveTo(0,-hd+.2);c.lineTo(0,hd-.2);c.lineTo(-.12,hd-.4);c.moveTo(0,hd-.2);c.lineTo(.12,hd-.4);c.stroke()}
  else if(t==='roof'){c.setLineDash([8*px,5*px]);c.strokeStyle=T.furnS;c.lineWidth=px;c.strokeRect(-hw,-hd,w,d);c.beginPath();c.moveTo(-hw,0);c.lineTo(hw,0);c.stroke()}
  else if(t==='column'){c.fillStyle=T.wall;c.fillRect(-hw,-hd,w,d)}
@@ -474,7 +517,7 @@ function buildBars(){
  bar('#g2v',[['fit','Fit','Fit plan to view',fit2D],['zi','+','Zoom in',()=>zoom2(1.25)],['zo','-','Zoom out',()=>zoom2(.8)],['snap','Snap','Grid snapping',()=>{P.snapOn=!P.snapOn;tg('snap',P.snapOn);applySnap();scheduleSave();renderScene()}],['png','PNG','Export floor plan as PNG',exportPlan]])}
 function buildLib(){const lib=$('#lib');lib.innerHTML='';for(const[cat,list]of Object.entries(CAT)){const s=document.createElement('div');s.className='sec'+(cat==='Build'||cat==='Furniture'?'':' shut');s.innerHTML=`<h4>${cat}<span>+</span></h4><div class="items"></div>`;const box=$('.items',s);
   if(cat==='Build'){const sl=document.createElement('select');sl.id='roomType';sl.className='full';sl.title='Room type used by Add Room';Object.keys(ROOMS).forEach(k=>sl.add(new Option(k)));box.append(sl)}
-  list.forEach(([l,k])=>{const b=document.createElement('button');b.className='it';b.textContent=l;b.onclick=()=>{if(cat==='Materials')applyToSel(k);else if(cat==='Upload'){if(k==='photo')photoStudio();else if(k==='ref')pickFile('image/*',true,addRefs);else pickFile('.glb,.gltf,.obj',false,f=>importModel(f[0]))}else if(k==='room')addRoom();else addItem(k)};box.append(b)});
+  list.forEach(([l,k])=>{const b=document.createElement('button');b.className='it';b.textContent=l;b.onclick=()=>{if(cat==='Materials')applyToSel(k);else if(cat==='Upload'){if(k==='photo')photoStudio();else if(k==='ref')pickFile('image/*',true,addRefs);else pickFile('.glb,.gltf,.obj',false,f=>importModel(f[0]))}else if(k==='room')addRoom();else if(k==='sdoor')addItem('door',{style:'slide',name:'Sliding Door',w:1.8});else if(k==='lstairs')addItem('stairs',{style:'L',name:'L-Shaped Stairs',w:2.4,d:2.4});else addItem(k)};box.append(b)});
   $('h4',s).onclick=()=>s.classList.toggle('shut');lib.append(s)}
  $('#search').oninput=e=>{const q=e.target.value.trim().toLowerCase();$$('.sec',lib).forEach(s=>{let any=false;$$('.it',s).forEach(b=>{const m=!q||b.textContent.toLowerCase().includes(q);b.style.display=m?'':'none';any=any||m});s.style.display=any||!q?'':'none';if(q&&any)s.classList.remove('shut')})}}
 
@@ -497,7 +540,9 @@ function renderProps(){const el=$('#props'),it=sel();
  <div class="row"><label>${T==='room'?'Wall material':'Material'}</label><select data-k="mat"${dis}>${mats(it.mat)}</select></div>
  <div class="row"><label>${T==='room'?'Wall color':'Color'}</label><input type="color" data-k="color" value="${it.color}"${dis}></div>
  ${T==='room'?`<div class="row"><label>Floor material</label><select data-k="fmat"${dis}>${mats(it.fmat)}</select></div><div class="row"><label>Floor color</label><input type="color" data-k="fcolor" value="${it.fcolor}"${dis}></div>`:''}
- ${T==='roof'?`<div class="row"><label>Roof type</label><select data-k="rtype"${dis}><option value="gable"${it.rtype!=='hip'?' selected':''}>Gable</option><option value="hip"${it.rtype==='hip'?' selected':''}>Hip</option></select></div>`:''}
+ ${T==='door'?`<div class="row"><label>Door style</label><select data-k="style"${dis}><option value="swing"${it.style!=='slide'?' selected':''}>Swing</option><option value="slide"${it.style==='slide'?' selected':''}>Sliding</option></select></div>`:''}
+  ${T==='stairs'?`<div class="row"><label>Stairs style</label><select data-k="style"${dis}><option value="straight"${it.style!=='L'?' selected':''}>Straight</option><option value="L"${it.style==='L'?' selected':''}>L-shaped</option></select></div>`:''}
+  ${T==='roof'?`<div class="row"><label>Roof type</label><select data-k="rtype"${dis}><option value="gable"${it.rtype!=='hip'?' selected':''}>Gable</option><option value="hip"${it.rtype==='hip'?' selected':''}>Hip</option></select></div>`:''}
  ${T==='model'?'':rng('Roughness','rough',it.rough??pre.r)+rng('Metalness','metal',it.metal??pre.mt)+rng('Opacity','opa',it.opa??pre.o??1)}
  ${T==='model'?'':`<div class="row"><label>Texture</label><input type="file" accept="image/*" data-tex${dis}></div>${it.tex?'<div class="btns"><button class="btn" data-act="texclear">Remove texture</button></div>':''}`}
  <div class="btns"><button class="btn" data-act="dup">Duplicate</button><button class="btn" data-act="lock">${it.locked?'Unlock':'Lock'}</button><button class="btn" data-act="hide">${it.hidden?'Show':'Hide'}</button>${T==='door'||T==='window'?'<button class="btn" data-act="wall">Snap to wall</button>':''}<button class="btn dng" data-act="del">Delete</button></div>
@@ -512,7 +557,7 @@ $('#props').addEventListener('click',e=>{const b=e.target.closest('[data-act]');
 
 /* ================= 10. SCENE TAB ================= */
 function renderScene(){const e=P.env,r=P.renov,el=$('#scene');
- el.innerHTML=`<h4>Floors</h4>${P.floors.map((f,i)=>`<div class="frow${f.id===P.cur?' cur':''}" data-f="${f.id}"><button class="ib" data-a="fcur" title="Edit this floor">${i+1}</button><input type="text" data-fname value="${esc(f.name)}" maxlength="30"><button class="ib" data-a="fvis" title="Show or hide floor">${ic(f.visible?'eye':'eyeoff')}</button><button class="ib" data-a="fdel" title="Delete floor">${ic('trash')}</button></div>`).join('')}
+ el.innerHTML=`<h4>Floors</h4>${P.floors.map((f,i)=>`<div class="frow${f.id===P.cur?' cur':''}" data-f="${esc(f.id)}"><button class="ib" data-a="fcur" title="Edit this floor">${i+1}</button><input type="text" data-fname value="${esc(f.name)}" maxlength="30"><button class="ib" data-a="fvis" title="Show or hide floor">${ic(f.visible?'eye':'eyeoff')}</button><button class="ib" data-a="fdel" title="Delete floor">${ic('trash')}</button></div>`).join('')}
  <div class="btns"><button class="btn" data-a="fadd">Add floor</button><button class="btn" data-a="fall">Show all</button><button class="btn" data-a="fonly">Current only</button></div>
  <h4>Lighting and environment</h4>
  <div class="btns"><button class="btn${e.night?'':' pri'}" data-a="day">Day</button><button class="btn${e.night?' pri':''}" data-a="night">Night</button></div>
@@ -532,7 +577,7 @@ function renderScene(){const e=P.env,r=P.renov,el=$('#scene');
  :`<p class="mu">Recreate the existing house first (use a reference photo), then lock it as the original. Extensions are added without changing it.</p><div class="btns"><button class="btn pri" data-a="rbase">Mark current house as original</button></div>`}
  <h4>Reference photos</h4><div class="btns"><button class="btn" data-a="photo">Open Photo to 3D</button></div>
  <h4>Objects on this floor</h4><div id="olist"></div>`;renderObjList()}
-function renderObjList(){const o=$('#olist');if(!o)return;const l=P.items.filter(i=>i.floor===P.cur);o.innerHTML=l.length?l.map(i=>`<div class="orow${i.id===selId?' s':''}${i.hidden?' h':''}" data-id="${i.id}"><span>${esc(i.name)}</span><span class="mu">${i.locked?'locked':i.type}</span></div>`).join(''):'<div class="empty">No objects on this floor yet.</div>'}
+function renderObjList(){const o=$('#olist');if(!o)return;const l=P.items.filter(i=>i.floor===P.cur);o.innerHTML=l.length?l.map(i=>`<div class="orow${i.id===selId?' s':''}${i.hidden?' h':''}" data-id="${esc(i.id)}"><span>${esc(i.name)}</span><span class="mu">${i.locked?'locked':i.type}</span></div>`).join(''):'<div class="empty">No objects on this floor yet.</div>'}
 const sc_=$('#scene');
 sc_.addEventListener('click',async e=>{const o=e.target.closest('.orow');if(o){select(o.dataset.id);return}const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,fr=b.closest('[data-f]'),fid=fr&&fr.dataset.f;
  if(a==='fcur'){P.cur=fid;select(null);renderScene();draw2D();fit2D()}
@@ -544,7 +589,7 @@ sc_.addEventListener('click',async e=>{const o=e.target.closest('.orow');if(o){s
  else if(a==='photo')photoStudio();
  else if(a==='rbase'){if(!P.items.length)return toast('Add some house elements first','err');P.items.forEach(i=>{i.orig=true;i.locked=true});P.renov.base=true;P.renov.view='after';syncSel();renderScene();renderProps();commit();toast('Original house locked. New items are marked as extensions.')}
  else if(a==='rbefore'||a==='rafter'){P.renov.view=a==='rbefore'?'before':'after';applyVisibility();renderScene();scheduleSave()}
- else if(a==='rclear'){P.renov.base=false;P.renov.view='after';P.items.forEach(i=>{delete i.orig;delete i.ext});applyVisibility();renderScene();commit()}
+ else if(a==='rclear'){P.renov.base=false;P.renov.view='after';P.items.forEach(i=>{if(i.orig)i.locked=false;delete i.orig;delete i.ext});applyVisibility();renderScene();renderProps();commit()}
  else if(a==='ext')extend(b.dataset.x)});
 sc_.addEventListener('input',e=>{const t=e.target;if(t.dataset.s)setS(t.dataset.s,t.type==='checkbox'?t.checked:t.value)});
 sc_.addEventListener('change',e=>{const t=e.target;if(t.dataset.fname!==undefined){const f=P.floors.find(x=>x.id===t.closest('[data-f]').dataset.f);f.name=t.value.slice(0,30)||f.name;commit();st()}});
@@ -562,34 +607,36 @@ function extend(k){const g0=P.floors[0].id,rooms=P.items.filter(i=>i.type==='roo
 let dbp;const db=()=>dbp||(dbp=new Promise((res,rej)=>{if(!window.indexedDB)return rej(new Error('IndexedDB unavailable'));const r=indexedDB.open('plan3d',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
 const idb=async(mode_,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction('projects',mode_),r=fn(t.objectStore('projects'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
 const dbPut=p=>idb('readwrite',s=>s.put(p)),dbGet=id=>idb('readonly',s=>s.get(id)),dbAll=()=>idb('readonly',s=>s.getAll()),dbDel=id=>idb('readwrite',s=>s.delete(id));
-let saveT=null;
-function scheduleSave(){clearTimeout(saveT);$('#st3').textContent='Unsaved changes';saveT=setTimeout(()=>saveNow(false),1500)}
-async function saveNow(manual){clearTimeout(saveT);if(!P)return;try{const c=walk.on?[...walk.saved.p.toArray(),...walk.saved.t.toArray()]:[...camera.position.toArray(),...controls.target.toArray()];P.camera=c;P.updated=Date.now();await dbPut(P);localStorage.setItem('p3d_last',P.id);$('#st3').textContent='Saved '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(manual)toast('Project saved')}catch(err){$('#st3').textContent='Not saved';toast('Could not save in browser storage. Use Export > JSON.','err')}}
+let saveT=null,dirtySave=false;
+function scheduleSave(){dirtySave=true;clearTimeout(saveT);$('#st3').textContent='Unsaved changes';saveT=setTimeout(()=>saveNow(false),1500)}
+async function saveNow(manual){clearTimeout(saveT);if(!P)return;try{const c=walk.on?[...walk.saved.p.toArray(),...walk.saved.t.toArray()]:[...camera.position.toArray(),...controls.target.toArray()];P.camera=c;P.updated=Date.now();dirtySave=false;await dbPut(P);LS.set('p3d_last',P.id);$('#st3').textContent='Saved '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(manual)toast('Project saved')}catch(err){$('#st3').textContent='Not saved';toast('Could not save in browser storage. Use Export > JSON.','err')}}
 async function newProject(){const v=await promptBox('New project name','Untitled House');if(!v)return;await saveNow(false);await loadProject(blank(v))}
-async function loadProject(p){loading(true);try{P=p;selId=null;exitWalk();clearMeas();REF.under=false;REF.id=null;$('#refov').style.display='none';await Promise.all(Object.keys(P.assets).map(a=>ensureModel(a).catch(()=>toast('A 3D model asset could not be loaded','err'))));rebuildAll();applyEnv();applySnap();tg('snap',P.snapOn);if(P.camera){camera.position.fromArray(P.camera.slice(0,3));controls.target.fromArray(P.camera.slice(3));controls.update()}else resetCam();H.s=[snapshot()];H.i=0;histUI();$('#pname').textContent=P.name;renderScene();renderProps();needFit=true;resize2();localStorage.setItem('p3d_last',P.id);st();scheduleSave()}finally{loading(false)}}
+async function loadProject(p){loading(true);try{P=p;selId=null;exitWalk();clearMeas();REF.under=false;REF.id=null;$('#refov').style.display='none';await Promise.all(Object.keys(P.assets).map(a=>ensureModel(a).catch(()=>toast('A 3D model asset could not be loaded','err'))));rebuildAll();applyEnv();applySnap();tg('snap',P.snapOn);if(P.camera){camera.position.fromArray(P.camera.slice(0,3));controls.target.fromArray(P.camera.slice(3));controls.update()}else resetCam();T2K.clear();K2T.clear();H.s=[snapshot()];H.i=0;histUI();$('#pname').textContent=P.name;renderScene();renderProps();needFit=true;resize2();LS.set('p3d_last',P.id);st();scheduleSave()}finally{loading(false)}}
 async function projectsDialog(){await saveNow(false);let list=[];try{list=(await dbAll()).sort((a,b)=>b.updated-a.updated)}catch(e){toast('Browser storage unavailable','err')}
- const m=modal('Projects',list.length?`<div class="plist">${list.map(p=>`<div class="prow" data-p="${p.id}"><b>${esc(p.name)}${p.id===P.id?' (open)':''}</b><span class="mu">${new Date(p.updated).toLocaleString()}</span><button class="btn" data-pa="open">Open</button><button class="btn" data-pa="ren">Rename</button><button class="btn" data-pa="dup">Duplicate</button><button class="btn dng" data-pa="del">Delete</button></div>`).join('')}</div>`:'<div class="empty">No saved projects yet.</div>',[{t:'New project',fn:()=>{newProject();return false}},{t:'Import JSON',fn:()=>{importJSON()}},{t:'Close'}]);
+ const m=modal('Projects',list.length?`<div class="plist">${list.map(p=>`<div class="prow" data-p="${esc(p.id)}"><b>${esc(p.name)}${p.id===P.id?' (open)':''}</b><span class="mu">${new Date(p.updated).toLocaleString()}</span><button class="btn" data-pa="open">Open</button><button class="btn" data-pa="ren">Rename</button><button class="btn" data-pa="dup">Duplicate</button><button class="btn dng" data-pa="del">Delete</button></div>`).join('')}</div>`:'<div class="empty">No saved projects yet.</div>',[{t:'New project',fn:()=>{newProject();return false}},{t:'Import JSON',fn:()=>{importJSON()}},{t:'Close'}]);
  m.addEventListener('click',async e=>{const b=e.target.closest('[data-pa]');if(!b)return;const id=b.closest('[data-p]').dataset.p,a=b.dataset.pa,p=list.find(x=>x.id===id);
   if(a==='open'){closeModal();try{await loadProject(validate(p,true))}catch(err){toast(err.message,'err')}}
   else if(a==='ren'){const v=await promptBox('Rename project',p.name);if(v){p.name=v;await dbPut(p);if(P.id===id){P.name=v;$('#pname').textContent=v}projectsDialog()}}
   else if(a==='dup'){const c=JSON.parse(JSON.stringify(p));c.id=uid();c.name=p.name+' copy';c.created=c.updated=Date.now();await dbPut(c);toast('Project duplicated');projectsDialog()}
   else if(a==='del'){if(!await confirmBox(`Delete project "${p.name}"? This cannot be undone.`))return;await dbDel(id);if(P.id===id)await loadProject(blank());projectsDialog()}})}
 function validate(o,keep){if(!o||typeof o!=='object'||!Array.isArray(o.floors)||!Array.isArray(o.items))throw new Error('This is not a Plan3D project file.');
- const b=blank(typeof o.name==='string'&&o.name?o.name.slice(0,80):'Imported project');if(keep&&o.id)b.id=String(o.id);
- const fl=o.floors.filter(f=>f&&typeof f.id==='string'&&f.id).map(f=>({id:f.id.slice(0,20),name:String(f.name||'Floor').slice(0,30),visible:f.visible!==false}));if(!fl.length)throw new Error('The project has no floors.');
- b.floors=fl;b.cur=fl.some(f=>f.id===o.cur)?o.cur:fl[0].id;b.unit=o.unit==='ft'?'ft':'m';b.snap=[.1,.25,.5,1].includes(o.snap)?o.snap:.25;b.snapOn=o.snapOn!==false;if(+o.created)b.created=+o.created;
+ const b=blank(typeof o.name==='string'&&o.name?o.name.slice(0,80):'Imported project');if(keep&&o.id)b.id=safeId(o.id,40)||b.id;
+ const fl=o.floors.filter(f=>f&&typeof f.id==='string'&&safeId(f.id)).map(f=>({id:safeId(f.id),name:String(f.name||'Floor').slice(0,30),visible:f.visible!==false})).filter((f,i,a)=>a.findIndex(x=>x.id===f.id)===i);if(!fl.length)throw new Error('The project has no floors.');
+ b.floors=fl;b.cur=fl.some(f=>f.id===safeId(o.cur))?safeId(o.cur):fl[0].id;b.unit=o.unit==='ft'?'ft':'m';b.snap=[.1,.25,.5,1].includes(o.snap)?o.snap:.25;b.snapOn=o.snapOn!==false;if(+o.created)b.created=+o.created;
  if(o.env&&typeof o.env==='object'){const e=o.env;b.env={bg:['studio','sky','sunset'].includes(e.bg)?e.bg:'studio',night:!!e.night,sun:clamp(+e.sun||1.1,0,2.5),az:clamp(+e.az||45,0,360),el:clamp(+e.el||50,8,85),shadows:e.shadows!==false}}
  if(Array.isArray(o.camera)&&o.camera.length===6&&o.camera.every(Number.isFinite))b.camera=o.camera;
- b.refs=Array.isArray(o.refs)?o.refs.filter(r=>r&&typeof r.data==='string'&&r.data.startsWith('data:image')).map(r=>({id:String(r.id||uid()),name:String(r.name||'photo').slice(0,60),data:r.data})):[];
+ b.refs=Array.isArray(o.refs)?o.refs.filter(r=>r&&typeof r.data==='string'&&r.data.startsWith('data:image')).map(r=>({id:safeId(r.id)||uid(),name:String(r.name||'photo').slice(0,60),data:r.data})):[];
  if(o.assets&&typeof o.assets==='object')for(const[k,a]of Object.entries(o.assets))if(a&&typeof a.data==='string'&&a.data.startsWith('data:')&&['glb','gltf','obj'].includes(a.ext))b.assets[k]={name:String(a.name||'model').slice(0,60),ext:a.ext,data:a.data};
  if(o.renov&&o.renov.base)b.renov={base:true,view:o.renov.view==='before'?'before':'after'};
- const n=(v,d,lo=-1e4,hi=1e4)=>v!==null&&v!==''&&v!==undefined&&Number.isFinite(+v)?clamp(+v,lo,hi):d,col=(c,d)=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)?c:d,ids=new Set();
- for(const s of o.items){if(!s||!DEF[s.type]||(s.id&&ids.has(s.id)))continue;const d=DEF[s.type];if(s.type==='model'&&!(b.assets[s.asset]&&Array.isArray(s.bb)&&s.bb.length===3&&s.bb.every(v=>+v>0)))continue;
-  const id=typeof s.id==='string'&&s.id?s.id.slice(0,20):uid();ids.add(id);
-  const it={id,type:s.type,name:String(s.name||d.n).slice(0,60),floor:fl.some(f=>f.id===s.floor)?s.floor:fl[0].id,x:n(s.x,0),y:n(s.y,d.y||0,-100,100),z:n(s.z,0),rot:n(s.rot,0,-100,100),w:n(s.w,d.w,.02,500),h:n(s.h,d.h,.02,500),d:n(s.d,d.d,.02,500),mat:PRE[s.mat]?s.mat:d.mat,color:col(s.color,d.color),locked:!!s.locked,hidden:!!s.hidden};
+ const n=(v,d,lo=-1e4,hi=1e4)=>v!==null&&v!==''&&v!==undefined&&Number.isFinite(+v)?clamp(+v,lo,hi):d,col=(c,d)=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)?c:d,ids=new Set();let dropped=0;
+ for(const s of o.items){if(!s||!DEF[s.type]||(s.id&&ids.has(safeId(s.id)))){dropped++;continue}const d=DEF[s.type];if(s.type==='model'&&!(b.assets[s.asset]&&Array.isArray(s.bb)&&s.bb.length===3&&s.bb.every(v=>Number.isFinite(+v)&&+v>=0))){dropped++;continue}
+  const id=safeId(s.id)||uid();ids.add(id);
+  const it={id,type:s.type,name:String(s.name||d.n).slice(0,60),floor:fl.some(f=>f.id===safeId(s.floor))?safeId(s.floor):fl[0].id,x:n(s.x,0),y:n(s.y,d.y||0,-100,100),z:n(s.z,0),rot:n(s.rot,0,-100,100),w:n(s.w,d.w,.02,500),h:n(s.h,d.h,.02,500),d:n(s.d,d.d,.02,500),mat:PRE[s.mat]?s.mat:d.mat,color:col(s.color,d.color),locked:!!s.locked,hidden:!!s.hidden};
   for(const k of['rough','metal','opa'])if(s[k]!==undefined&&Number.isFinite(+s[k]))it[k]=clamp(+s[k],0,1);if(typeof s.tex==='string'&&s.tex.startsWith('data:image'))it.tex=s.tex;
   if(s.type==='room'){it.fmat=PRE[s.fmat]?s.fmat:d.fmat;it.fcolor=col(s.fcolor,d.fcolor);it.label=String(s.label||'Room').slice(0,30)}
-  if(s.type==='roof')it.rtype=s.rtype==='hip'?'hip':'gable';if(s.type==='model'){it.asset=s.asset;it.bb=s.bb.map(Number)}if(s.ext)it.ext=true;if(s.orig)it.orig=true;b.items.push(it)}
+  if(s.type==='roof')it.rtype=s.rtype==='hip'?'hip':'gable';if(s.type==='door'&&s.style==='slide')it.style='slide';if(s.type==='stairs'&&s.style==='L')it.style='L';if(s.type==='model'){it.asset=s.asset;it.bb=s.bb.map(v=>Math.max(.01,+v))}if(s.ext)it.ext=true;if(s.orig)it.orig=true;b.items.push(it)}
+ /* FIX #6: tell the user instead of silently losing items */
+ if(dropped)setTimeout(()=>toast(dropped+' item(s) could not be loaded and were skipped','err'),1200);
  return b}
 function importJSON(){pickFile('.json,application/json',false,async f=>{loading(true);try{const p=validate(JSON.parse(await f[0].text()));await saveNow(false);await loadProject(p);toast('Project imported')}catch(err){toast('Import failed: '+err.message,'err')}finally{loading(false)}})}
 /* models */
@@ -597,7 +644,7 @@ async function ensureModel(aid){if(MODELS.has(aid))return;const a=P.assets[aid];
  if(a.ext==='obj')obj=new OBJLoader().parse(new TextDecoder().decode(buf));else{const r=await new GLTFLoader().parseAsync(a.ext==='gltf'?new TextDecoder().decode(buf):buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),'');obj=r.scene}
  obj.traverse(o=>{if(o.isMesh&&o.geometry)o.geometry.userData.shared=true});const box=new THREE.Box3().setFromObject(obj),c=box.getCenter(new THREE.Vector3()),sz=box.getSize(new THREE.Vector3());if(!isFinite(sz.x)||sz.lengthSq()===0)throw new Error('Model has no geometry');
  obj.position.set(-c.x,-box.min.y,-c.z);const w=new THREE.Group();w.add(obj);w.userData.size=[sz.x,sz.y,sz.z];MODELS.set(aid,w)}
-async function addModel(buf,ext,name){const aid=uid(),mime=ext==='glb'?'model/gltf-binary':ext==='gltf'?'model/gltf+json':'text/plain';P.assets[aid]={name,ext,data:buf2d(buf,mime)};try{await ensureModel(aid)}catch(err){delete P.assets[aid];throw err}const sz=MODELS.get(aid).userData.size,mx=Math.max(...sz),k=mx>6||mx<.2?2/mx:1;addItem('model',{name,asset:aid,bb:sz,w:sz[0]*k,h:sz[1]*k,d:sz[2]*k})}
+async function addModel(buf,ext,name){const aid=uid(),mime=ext==='glb'?'model/gltf-binary':ext==='gltf'?'model/gltf+json':'text/plain';P.assets[aid]={name,ext,data:buf2d(buf,mime)};try{await ensureModel(aid)}catch(err){delete P.assets[aid];throw err}const sz=MODELS.get(aid).userData.size.map(v=>Math.max(.01,v)),mx=Math.max(...sz),k=mx>6||mx<.2?2/mx:1;addItem('model',{name,asset:aid,bb:sz,w:sz[0]*k,h:sz[1]*k,d:sz[2]*k})}
 async function importModel(f){loading(true);try{const ext=f.name.split('.').pop().toLowerCase();if(!['glb','gltf','obj'].includes(ext))throw new Error('Use a .glb, .gltf or .obj file');await addModel(await f.arrayBuffer(),ext,f.name.replace(/\.\w+$/,''));toast('Model added')}catch(err){toast('Model import failed: '+err.message,'err')}finally{loading(false)}}
 /* reference photos + photo to 3D */
 async function addRefs(files){loading(true);try{for(const f of files)P.refs.push({id:uid(),name:f.name.slice(0,60),data:await readImg(f)});scheduleSave();showRef(P.refs[P.refs.length-1].id);toast('Reference photo added')}catch(err){toast(err.message,'err')}finally{loading(false)}}
@@ -605,7 +652,7 @@ function showRef(id){const r=P.refs.find(x=>x.id===id);if(!r)return;REF.id=id;$(
 $('#refx').onclick=()=>{$('#refov').style.display='none';REF.under=false;$('#reft').checked=false;draw2D()};
 $('#refo').oninput=e=>{REF.opa=+e.target.value;draw2D()};$('#refw').oninput=e=>{REF.width=+e.target.value;draw2D()};
 $('#reft').onchange=e=>{REF.under=e.target.checked;if(REF.under&&mode==='3d')setMode('split');draw2D()};
-function photoStudio(){const k=JSON.parse(localStorage.getItem('p3d_api')||'{}');
+function photoStudio(){let k={};try{k=JSON.parse(LS.get('p3d_api')||'{}')||{}}catch(e){k={}}
  const m=modal('Photo to 3D',`<p class="mu">Upload one or more photos of an existing house or room. They are stored with the project and used as references.</p>
  <div class="btns"><button class="btn pri" id="phu">Upload photos</button></div><div class="thumbs" id="phg"></div>
  <h4>AI reconstruction</h4><div class="note" id="phn">Real photo-to-3D needs an external reconstruction service. None is configured, so no 3D model is generated automatically. Use the manual workflow below, or enter your service details.</div>
@@ -616,12 +663,12 @@ function photoStudio(){const k=JSON.parse(localStorage.getItem('p3d_api')||'{}')
  <p class="mu" style="font-size:12px">Contract: POST multipart/form-data with "images" (one per photo) and "settings" (JSON). Optional header Authorization: Bearer key. Response: a GLB file, or JSON with "url" pointing to a GLB. The result is imported as an editable model. The service must allow CORS from this page.</p>
  <h4>Manual photo-assisted modeling</h4><p class="mu">Keep the photo beside the 3D view, or trace it under the 2D plan, then build walls, rooms, doors, windows and roofs by hand.</p>
  <div class="btns"><button class="btn" id="phov">Show photo panel</button><button class="btn" id="phtr">Trace in 2D plan</button></div>`,[{t:'Close'}]);
- const gridUI=()=>{$('#phg',m).innerHTML=P.refs.length?P.refs.map(r=>`<div class="th${r.id===REF.id?' on':''}" data-r="${r.id}"><img src="${r.data}" alt=""><button data-x="${r.id}" title="Remove">&times;</button></div>`).join(''):'<span class="mu">No photos yet.</span>'};gridUI();
+ const gridUI=()=>{$('#phg',m).innerHTML=P.refs.length?P.refs.map(r=>`<div class="th${r.id===REF.id?' on':''}" data-r="${esc(r.id)}"><img src="${esc(r.data)}" alt=""><button data-x="${esc(r.id)}" title="Remove">&times;</button></div>`).join(''):'<span class="mu">No photos yet.</span>'};gridUI();
  $('#phu',m).onclick=()=>pickFile('image/*',true,async f=>{await addRefs(f);gridUI()});
  $('#phg',m).onclick=e=>{const x=e.target.closest('[data-x]');if(x){P.refs=P.refs.filter(r=>r.id!==x.dataset.x);if(REF.id===x.dataset.x){REF.id=null;$('#refov').style.display='none';REF.under=false;draw2D()}scheduleSave();gridUI();return}const t=e.target.closest('[data-r]');if(t){showRef(t.dataset.r);gridUI()}};
  $('#phov',m).onclick=()=>{if(!P.refs.length)return toast('Upload a photo first','err');if(!REF.id)showRef(P.refs[0].id);closeModal()};
  $('#phtr',m).onclick=()=>{if(!P.refs.length)return toast('Upload a photo first','err');if(!REF.id)showRef(P.refs[0].id);REF.under=true;$('#reft').checked=true;setMode('split');closeModal();toast('Trace the photo with the Room and Wall tools')};
- $('#runai',m).onclick=async()=>{const url=$('#apiu',m).value.trim(),key=$('#apik',m).value,q=$('#apiq',m).value;localStorage.setItem('p3d_api',JSON.stringify({url,key,q}));
+ $('#runai',m).onclick=async()=>{const url=$('#apiu',m).value.trim(),key=$('#apik',m).value,q=$('#apiq',m).value;LS.set('p3d_api',JSON.stringify({url,key,q}));
   if(!url){$('#phn',m).textContent='No reconstruction service is configured. Nothing was generated. Enter an endpoint URL above, or use the manual photo-assisted workflow.';return}if(!P.refs.length)return toast('Upload at least one photo','err');
   loading(true);try{const fd=new FormData();for(const r of P.refs)fd.append('images',new Blob([d2b(r.data)],{type:'image/jpeg'}),r.name);fd.append('settings',JSON.stringify({quality:q,format:'glb'}));
    const res=await fetch(url,{method:'POST',headers:key?{Authorization:'Bearer '+key}:{},body:fd});if(!res.ok)throw new Error('Service returned '+res.status);let buf;
@@ -632,13 +679,13 @@ function exportDialog(){const m=modal('Export and import',`<div class="btns" sty
  m.addEventListener('click',e=>{const b=e.target.closest('[data-e]');if(!b)return;closeModal();({json:()=>dl(new Blob([JSON.stringify(P)],{type:'application/json'}),P.name.replace(/\W+/g,'_')+'.plan3d.json'),imp:importJSON,shot:shot3D,plan:exportPlan,glb:exportGLB,obj:exportOBJ})[b.dataset.e]()})}
 const screenshot=()=>mode==='2d'?exportPlan():shot3D();
 function shot3D(){if(p3.clientWidth>1){renderer.render(scene,camera);dl(el3.toDataURL('image/png'),P.name+'-3d.png');return}const o=renderer.getSize(new THREE.Vector2());renderer.setSize(1280,720,false);camera.aspect=16/9;camera.updateProjectionMatrix();renderer.render(scene,camera);const u=el3.toDataURL('image/png');renderer.setSize(o.x,o.y,false);resize3();dl(u,P.name+'-3d.png')}
-function exportPlan(){const b=bounds(P.cur);if(!b)return toast('Nothing on this floor to export','err');const pad=1.5,bw=b[2]-b[0]+pad*2,bhh=b[3]-b[1]+pad*2,s=Math.min(2000/bw,1400/bhh,100),W=Math.round(bw*s),Hh=Math.round(bhh*s),c=document.createElement('canvas');c.width=W;c.height=Hh;const x=c.getContext('2d');drawPlan(x,W,Hh,{ox:-(b[0]-pad)*s,oy:-(b[1]-pad)*s,s},PRINT,false);x.fillStyle='#222';x.font='bold 18px sans-serif';x.fillText(`${P.name} - ${P.floors[fIdx(P.cur)].name}`,14,26);dl(c.toDataURL('image/png'),P.name+'-plan.png')}
+function exportPlan(){const b=bounds(P.cur);if(!b)return toast('Nothing on this floor to export','err');const pad=1.5,bw=b[2]-b[0]+pad*2,bhh=b[3]-b[1]+pad*2,s=Math.min(2000/bw,1400/bhh,100),W=Math.round(bw*s),Hh=Math.round(bhh*s),c=document.createElement('canvas');c.width=W;c.height=Hh;const x=c.getContext('2d');drawPlan(x,W,Hh,{ox:-(b[0]-pad)*s,oy:-(b[1]-pad)*s,s},PRINT,false);x.fillStyle='#222';x.font='bold 18px sans-serif';x.fillText(`${P.name}: ${P.floors[fIdx(P.cur)].name}`,14,26);dl(c.toDataURL('image/png'),P.name+'-plan.png')}
 function exportGLB(){if(!P.items.length)return toast('Nothing to export','err');loading(true);new GLTFExporter().parse(world,r=>{loading(false);dl(new Blob([r],{type:'model/gltf-binary'}),P.name+'.glb')},()=>{loading(false);toast('GLB export failed','err')},{binary:true,onlyVisible:true})}
 function exportOBJ(){if(!P.items.length)return toast('Nothing to export','err');try{dl(new Blob([new OBJExporter().parse(world)],{type:'text/plain'}),P.name+'.obj')}catch(e){toast('OBJ export failed','err')}}
 
 /* ================= 12. MODE, HELP, SAMPLE, KEYS, BOOT ================= */
 function setMode(m){mode=m;if(m==='2d')exitWalk();$('#panes').className='m'+m;$$('[data-id^=m]').forEach(b=>b.classList.toggle('on',b.dataset.id==='m'+m));requestAnimationFrame(()=>{resize3();resize2();invalidate();draw2D()})}
-function help(){modal('Welcome to Plan3D Studio',`<p>Build houses in 2D or 3D. Both views share the same project data.</p><ul style="padding-left:18px;line-height:1.7"><li>Add rooms and objects from the Tools panel, or draw rooms and walls in the 2D plan.</li><li>Click an object to select it. W / E / R switch Move, Rotate, Scale.</li><li>Doors and windows cut real openings in walls. Place them on a wall.</li><li>The Scene tab has floors, lighting, units and renovation mode.</li><li>Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S saves, Delete removes, Esc deselects.</li><li>Projects autosave in this browser. Export JSON for backups.</li></ul>`,[{t:'Load sample house',fn:()=>{sample()}},{t:'Start',c:'pri'}]);localStorage.setItem('p3d_seen','1')}
+function help(){modal('Welcome to Plan3D Studio',`<p>Build houses in 2D or 3D. Both views share the same project data.</p><ul style="padding-left:18px;line-height:1.7"><li>Add rooms and objects from the Tools panel, or draw rooms and walls in the 2D plan.</li><li>Click an object to select it. W / E / R switch Move, Rotate, Scale.</li><li>Doors and windows cut real openings in walls. Place them on a wall.</li><li>The Scene tab has floors, lighting, units and renovation mode.</li><li>Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S saves, Delete removes, Esc deselects.</li><li>Projects autosave in this browser. Export JSON for backups.</li></ul>`,[{t:'Load sample house',fn:()=>{sample()}},{t:'Start',c:'pri'}]);LS.set('p3d_seen','1')}
 function sample(){const A=(t,o)=>addItem(t,o,false,true),H_=Math.PI/2,R=(l,x,z,w,d,fm,fc)=>A('room',{name:l,label:l,x,z,w,d,fmat:fm,fcolor:fc});
  R('Living Room',0,0,5,4,'wood','#b88a5a');R('Kitchen',4,0,3,4,'tiles','#d8d4cc');R('Bedroom',-1.75,3.75,3.5,3.5,'wood','#c19a6b');R('Bathroom',1,3.75,2,3.5,'tiles','#cfd9de');
  A('door',{x:-1,z:-1.925});A('door',{x:2.5,z:.5,rot:H_});A('door',{x:-.6,z:2});A('door',{x:1,z:2});
@@ -660,11 +707,15 @@ addEventListener('keydown',e=>{const t=e.target,k=e.key,kl=k.toLowerCase(),ctrl=
  if(k===' '){spaceDown=true;if(mode!=='3d')e.preventDefault();return}
  if(!ctrl){if(kl==='w')setTool('translate');else if(kl==='e')setTool('rotate');else if(kl==='r')setTool('scale')}});
 addEventListener('keyup',e=>{const a=WK[e.key.toLowerCase()];if(a)walk.keys.delete(a);if(e.key==='Shift')walk.keys.delete('fast');if(e.key===' ')spaceDown=false});
-addEventListener('beforeunload',()=>{if(P)saveNow(false)});
+/* FIX #7: an async write during unload is not guaranteed, so also save when the tab goes to the background */
+const flushSave=()=>{if(P&&dirtySave)saveNow(false)};
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushSave()});
+addEventListener('pagehide',flushSave);
+addEventListener('beforeunload',flushSave);
 (async function init(){try{buildTop();buildLib();buildBars();
- try{const id=localStorage.getItem('p3d_last'),p=id?await dbGet(id):null;P=p?validate(p,true):blank()}catch(e){P=blank();toast('Browser storage unavailable: autosave is off. Use Export JSON.','err')}
+ try{const id=LS.get('p3d_last'),p=id?await dbGet(id):null;P=p?validate(p,true):blank()}catch(e){P=blank();toast('Browser storage unavailable: autosave is off. Use Export JSON.','err')}
  setMode('3d');setTool('translate');setDisp('solid');tg('grid',true);tg('axes',true);hl('#g2t','select');$('#st1').textContent='Right-click an object for more actions';
- await loadProject(P);resize3();$('#boot').remove();window.__p3d=1;if(!localStorage.getItem('p3d_seen'))help()}
+ await loadProject(P);resize3();$('#boot').remove();window.__p3d=1;if(!LS.get('p3d_seen'))help()}
  catch(err){console.error(err);const b=$('#boot');if(b)b.textContent='Error: '+err.message}})();
 </script>
 </body>
