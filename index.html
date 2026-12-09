@@ -368,7 +368,7 @@ function rebuildStruct(fid,skip){for(const o of P.items)if(o.floor===fid&&(o.typ
 function refresh(it){rebuild(it);if(AFFECT.has(it.type))rebuildStruct(it.floor,it.id);draw2D();invalidate()}
 function applyVisibility(){/* FIX #3: rebuild walls so openings follow the visible doors and windows */P.floors.forEach(f=>rebuildStruct(f.id));P.items.forEach(it=>{const g=G.get(it.id);if(g)g.visible=vis(it)});syncSel();invalidate()}
 function syncSel(){const it=sel(),g=it&&G.get(it.id);if(g&&g.visible&&!it.locked&&!walk.on&&!DISP.preview){if(tc.object!==g)tc.attach(g)}else tc.detach();bhUpdate();invalidate()}
-function select(id){selId=id;syncSel();renderProps();renderObjList();draw2D();st();if(id)tab('props')}
+function select(id){flushNudge();selId=id;syncSel();renderProps();renderObjList();draw2D();st();if(id)tab('props')}
 /* picking */
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
 function pick(e){const r=el3.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);const objs=[];G.forEach(g=>{if(g.visible)objs.push(g)});const hs=ray.intersectObjects(objs,true);for(const h of hs){let o=h.object;while(o&&!o.userData.id)o=o.parent;if(o)return{id:o.userData.id,point:h.point}}const gh=ray.intersectObject(ground)[0];return gh?{id:null,point:gh.point}:null}
@@ -400,15 +400,15 @@ const T2K=new Map(),K2T=new Map();
 const texToKey=d=>{let k=T2K.get(d);if(!k){k='t'+K2T.size;T2K.set(d,k);K2T.set(k,d)}return k};
 const snapshot=()=>JSON.stringify({f:P.floors,it:P.items.map(i=>i.tex?{...i,tex:'@'+texToKey(i.tex)}:i),c:P.cur});
 function commit(){const s=snapshot();if(H.s[H.i]!==s){H.s=H.s.slice(0,H.i+1);H.s.push(s);if(H.s.length>120)H.s.shift();H.i=H.s.length-1}histUI();scheduleSave()}
-function undo(){if(H.i>0){H.i--;restore(H.s[H.i])}}
-function redo(){if(H.i<H.s.length-1){H.i++;restore(H.s[H.i])}}
+function undo(){flushNudge();if(H.i>0){H.i--;restore(H.s[H.i])}}
+function redo(){flushNudge();if(H.i<H.s.length-1){H.i++;restore(H.s[H.i])}}
 function restore(s){const o=JSON.parse(s);o.it.forEach(i=>{if(typeof i.tex==='string'&&i.tex[0]==='@'){const d=K2T.get(i.tex.slice(1));if(d)i.tex=d;else delete i.tex}});P.floors=o.f;P.items=o.it;P.cur=o.c;if(!P.items.some(i=>i.id===selId))selId=null;rebuildAll();select(selId);renderScene();draw2D();histUI();scheduleSave()}
 function histUI(){const u=$('[data-id=undo]'),r=$('[data-id=redo]');if(u)u.disabled=H.i<=0;if(r)r.disabled=H.i>=H.s.length-1}
 function spot(){let x,z;if(mode==='2d'){[x,z]=toW(cv2.clientWidth/2,cv2.clientHeight/2)}else{x=controls.target.x;z=controls.target.z}const sn=v=>P.snapOn?Math.round(v/P.snap)*P.snap:v;x=sn(x);z=sn(z);let n=0;while(n++<30&&P.items.some(o=>o.floor===P.cur&&Math.abs(o.x-x)<.2&&Math.abs(o.z-z)<.2)){x+=.5;z+=.5}return[x,z]}
 function addItem(type,o={},pick_=true,silent=false){const d=DEF[type],[x,z]=o.x!=null?[o.x,o.z]:spot();const it={id:uid(),type,name:d.n,floor:P.cur,x,y:d.y||0,z,rot:0,w:d.w,h:d.h,d:d.d,mat:d.mat,color:d.color,locked:false,hidden:false,...(type==='room'?{fmat:d.fmat,fcolor:d.fcolor,label:d.label}:{}),...(type==='roof'?{rtype:'gable'}:{}),...o};if(P.renov.base)it.ext=true;P.items.push(it);if(silent){rebuild(it);return it}refresh(it);if(pick_)select(it.id);renderObjList();commit();if(innerWidth<900)closePanels();return it}
 function addRoom(){const k=$('#roomType')?$('#roomType').value:'Living Room',r=ROOMS[k];addItem('room',{name:k,label:k,w:r[0],d:r[1],h:r[2],fmat:r[3],fcolor:r[4]})}
-function del(id=selId){const it=byId(id);if(!it)return;if(it.locked){toast('Object is locked. Unlock it first.','err');return}P.items=P.items.filter(o=>o!==it);const g=G.get(id);if(g){world.remove(g);disposeObj(g);G.delete(id)}if(selId===id)selId=null;rebuildStruct(it.floor);syncSel();renderProps();renderObjList();draw2D();commit();invalidate()}
-function dup(){const it=sel();if(!it)return;const c=JSON.parse(JSON.stringify(it));c.id=uid();c.name=it.name+' copy';c.x+=.5;c.z+=.5;c.locked=false;delete c.orig;if(P.renov.base)c.ext=true;P.items.push(c);refresh(c);select(c.id);commit()}
+function del(id=selId){flushNudge();const it=byId(id);if(!it)return;if(it.locked){toast('Object is locked. Unlock it first.','err');return}P.items=P.items.filter(o=>o!==it);const g=G.get(id);if(g){world.remove(g);disposeObj(g);G.delete(id)}if(selId===id)selId=null;rebuildStruct(it.floor);syncSel();renderProps();renderObjList();draw2D();commit();invalidate()}
+function dup(){flushNudge();const it=sel();if(!it)return;const c=JSON.parse(JSON.stringify(it));c.id=uid();c.name=it.name+' copy';c.x+=.5;c.z+=.5;c.locked=false;delete c.orig;if(P.renov.base)c.ext=true;P.items.push(c);refresh(c);select(c.id);commit()}
 const toggle=(k)=>{const it=sel();if(!it)return;it[k]=!it[k];if(k==='hidden'){const g=G.get(it.id);g&&(g.visible=vis(it));if(AFFECT.has(it.type))rebuildStruct(it.floor)}syncSel();renderProps();renderObjList();draw2D();commit()};
 async function rename(){const it=sel();if(!it)return;const v=await promptBox('Rename object',it.name);if(v){it.name=v.slice(0,60);renderProps();renderObjList();commit();st()}}
 function applyPreset(it,key,field){const p=PRE[key];if(!p)return;if(field==='fmat'){it.fmat=key;it.fcolor=p.c}else{it.mat=key;it.color=p.c;delete it.rough;delete it.metal;delete it.opa;delete it.tex}}
@@ -695,7 +695,7 @@ function exportOBJ(){if(!P.items.length)return toast('Nothing to export','err');
 
 /* ================= 12. MODE, HELP, SAMPLE, KEYS, BOOT ================= */
 function setMode(m){mode=m;if(m==='2d')exitWalk();$('#panes').className='m'+m;$$('[data-id^=m]').forEach(b=>b.classList.toggle('on',b.dataset.id==='m'+m));requestAnimationFrame(()=>{resize3();resize2();invalidate();draw2D()})}
-function help(){modal('Welcome to Plan3D Studio',`<p>Build houses in 2D or 3D. Both views share the same project data.</p><ul style="padding-left:18px;line-height:1.7"><li>Add rooms and objects from the Tools panel, or draw rooms and walls in the 2D plan.</li><li>Click an object to select it. W / E / R switch Move, Rotate, Scale.</li><li>Doors and windows cut real openings in walls. Place them on a wall.</li><li>The Scene tab has floors, lighting, units and renovation mode.</li><li>Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S saves, Delete removes, Esc deselects.</li><li>Projects autosave in this browser. Export JSON for backups.</li></ul>`,[{t:'Load sample house',fn:()=>{sample()}},{t:'Start',c:'pri'}]);LS.set('p3d_seen','1')}
+function help(){modal('Welcome to Plan3D Studio',`<p>Build houses in 2D or 3D. Both views share the same project data.</p><ul style="padding-left:18px;line-height:1.7"><li>Add rooms and objects from the Tools panel, or draw rooms and walls in the 2D plan.</li><li>Click an object to select it. W / E / R switch Move, Rotate, Scale.</li><li>Doors and windows cut real openings in walls. Place them on a wall.</li><li>The Scene tab has floors, lighting, units and renovation mode.</li><li>Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S saves, Delete removes, Esc deselects.</li><li>Arrow keys move the selected object. Hold Shift for bigger steps, Alt for fine steps. PageUp and PageDown change its height.</li><li>Projects autosave in this browser. Export JSON for backups.</li></ul>`,[{t:'Load sample house',fn:()=>{sample()}},{t:'Start',c:'pri'}]);LS.set('p3d_seen','1')}
 function sample(){const A=(t,o)=>addItem(t,o,false,true),H_=Math.PI/2,R=(l,x,z,w,d,fm,fc)=>A('room',{name:l,label:l,x,z,w,d,fmat:fm,fcolor:fc});
  R('Living Room',0,0,5,4,'wood','#b88a5a');R('Kitchen',4,0,3,4,'tiles','#d8d4cc');R('Bedroom',-1.75,3.75,3.5,3.5,'wood','#c19a6b');R('Bathroom',1,3.75,2,3.5,'tiles','#cfd9de');
  A('door',{x:-1,z:-1.925});A('door',{x:2.5,z:.5,rot:H_});A('door',{x:-.6,z:2});A('door',{x:1,z:2});
@@ -705,6 +705,37 @@ function sample(){const A=(t,o)=>addItem(t,o,false,true),H_=Math.PI/2,R=(l,x,z,w
  A('ksink',{x:3.5,z:-1.7});A('stove',{x:4.55,z:-1.7});A('fridge',{x:5.05,z:-.95,rot:-H_});A('dtable',{x:4,z:1});
  A('bathtub',{x:1,z:2.65,w:1.5});A('toilet',{x:.5,z:5.05,rot:Math.PI});A('bsink',{x:1.45,z:5.1,rot:Math.PI});
  rebuildStruct(P.cur);select(null);renderObjList();commit();fit2D();toast('Sample house added. Gamitin ang Add Roof para sa bubong.')}
+/* ===== Move the selected object with the keyboard =====
+   Arrow keys: move on the floor plane. Shift = bigger step, Alt = fine step (1 cm).
+   PageUp / PageDown: raise or lower. The step is the grid snap size (or 5 cm when snap is off).
+   In the 2D plan Up means up on the screen. In 3D it follows the camera, so Up always moves away from you.
+   Many presses in a row become one undo step. */
+let nudgeT=null,nudgeId=null,lastPane='3d';
+$('#p2d').addEventListener('pointerenter',()=>lastPane='2d');$('#p3d').addEventListener('pointerenter',()=>lastPane='3d');
+function flushNudge(){/* finish a burst of key presses: rebuild openings, then save one history step */
+ if(nudgeT===null)return;clearTimeout(nudgeT);nudgeT=null;const it=byId(nudgeId);nudgeId=null;
+ if(it){refresh(it);commit();renderProps()}}
+function nudge(dx,dz,dy){
+ const it=sel();if(!it)return;
+ if(it.locked){toast('Object is locked. Unlock it first.','err');return}
+ if(nudgeId&&nudgeId!==it.id)flushNudge();
+ it.x+=dx;it.z+=dz;if(dy)it.y=Math.max(0,+(it.y+dy).toFixed(4));
+ it.x=+it.x.toFixed(4);it.z=+it.z.toFixed(4);
+ const g=G.get(it.id);if(g)place(g,it);bhUpdate();draw2D();liveProps();invalidate();scheduleSave();
+ nudgeId=it.id;clearTimeout(nudgeT);nudgeT=setTimeout(flushNudge,350)}
+function screenUp(){/* which world direction is "up" on the screen, snapped to X or Z */
+ if(mode==='2d'||(mode==='split'&&lastPane==='2d'))return[0,-1];
+ const u=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);let fx=u.x,fz=u.z;
+ if(Math.hypot(fx,fz)<.2){const d=new THREE.Vector3();camera.getWorldDirection(d);fx=d.x;fz=d.z}
+ if(Math.hypot(fx,fz)<.01)return[0,-1];
+ return Math.abs(fx)>Math.abs(fz)?[Math.sign(fx),0]:[0,Math.sign(fz)]}
+function nudgeKey(e){
+ const it=sel();if(!it)return false;if(drag||tc.dragging)return true;
+ const k=e.key,step=e.altKey?.01:(P.snapOn?P.snap:.05)*(e.shiftKey?4:1);
+ if(k==='PageUp'||k==='PageDown'){nudge(0,0,k==='PageUp'?step:-step);return true}
+ const[ux,uz]=screenUp(),rx=-uz,rz=ux;let sx=0,sz=0;
+ if(k==='ArrowUp'){sx=ux;sz=uz}else if(k==='ArrowDown'){sx=-ux;sz=-uz}else if(k==='ArrowRight'){sx=rx;sz=rz}else if(k==='ArrowLeft'){sx=-rx;sz=-rz}else return false;
+ nudge(sx*step,sz*step,0);return true}
 addEventListener('keydown',e=>{const t=e.target,k=e.key,kl=k.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
  if(ctrl&&kl==='s'){e.preventDefault();saveNow(true);return}
  if(k==='Escape'){if(MODAL){closeModal();return}$('#ctx').style.display='none';if(walk.on){exitWalk();return}if(DISP.measure){DISP.measure=false;tg('meas',false);clearMeas();return}select(null);return}
@@ -714,6 +745,7 @@ addEventListener('keydown',e=>{const t=e.target,k=e.key,kl=k.toLowerCase(),ctrl=
  if(ctrl&&kl==='y'){e.preventDefault();redo();return}
  if(ctrl&&kl==='d'){e.preventDefault();dup();return}
  if(k==='Delete'||k==='Backspace'){if(selId){e.preventDefault();del()}return}
+ if(!ctrl&&(k.startsWith('Arrow')||k==='PageUp'||k==='PageDown')){if(nudgeKey(e))e.preventDefault();return}
  if(k===' '){spaceDown=true;if(mode!=='3d')e.preventDefault();return}
  if(!ctrl){if(kl==='w')setTool('translate');else if(kl==='e')setTool('rotate');else if(kl==='r')setTool('scale')}});
 addEventListener('keyup',e=>{const a=WK[e.key.toLowerCase()];if(a)walk.keys.delete(a);if(e.key==='Shift')walk.keys.delete('fast');if(e.key===' ')spaceDown=false});
