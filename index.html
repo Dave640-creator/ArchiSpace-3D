@@ -42,7 +42,7 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 .msplit #p3d{border-right:1px solid var(--bd)}
 #c2d{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .vbar{position:absolute;top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;z-index:5;pointer-events:none}
-.grp{display:flex;background:rgba(31,36,43,.94);border:1px solid var(--bd);border-radius:var(--r);padding:2px;pointer-events:auto}
+.grp{display:flex;flex-wrap:wrap;max-width:100%;background:rgba(31,36,43,.94);border:1px solid var(--bd);border-radius:var(--r);padding:2px;pointer-events:auto} /* FIX D2: button groups wrap inside narrow panes instead of being cut off */
 .vb{height:28px;padding:0 9px;background:transparent;border:0;border-radius:4px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
 .vb svg,.it svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .it svg{width:18px;height:18px;color:var(--ac)}
@@ -96,6 +96,12 @@ input[type=range]{width:100%;accent-color:var(--ac)}
  #left.open,#right.open{transform:none;box-shadow:0 0 30px rgba(0,0,0,.6)}
  .msplit{flex-direction:column}.msplit #p3d{border-right:0;border-bottom:1px solid var(--bd)}
  .row{grid-template-columns:80px 1fr}
+ /* FIX D1: the panel toggles are fixed corner buttons, so they stay on screen even when the top bar scrolls */
+ #bL,#bR{position:fixed;bottom:34px;z-index:30;width:46px;height:46px;padding:0;justify-content:center;background:var(--p1);border:1px solid var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.5)}
+ #bL{left:8px}#bR{right:8px}
+ #bR.on{background:#16403d;border-color:var(--ac)}
+ .walking .mob{display:none}
+ #lib{padding-bottom:70px}.tp{padding-bottom:70px}
 }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -199,7 +205,7 @@ const ROOMS={'Living Room':[5,4,2.8,'wood','#b88a5a'],'Bedroom':[3.5,3.5,2.8,'wo
 const PRE={wood:{c:'#a9794b',r:.7,mt:0,t:'wood'},concrete:{c:'#9d9d9a',r:.95,mt:0,t:'concrete'},tiles:{c:'#e9e7e1',r:.3,mt:0,t:'tiles'},glass:{c:'#a8d8ea',r:.05,mt:0,o:.35},metal:{c:'#b8bfc7',r:.35,mt:.9},brick:{c:'#b4553b',r:.9,mt:0,t:'brick'},paint:{c:'#f1ede4',r:.9,mt:0},marble:{c:'#ecebea',r:.2,mt:0,t:'marble'},roof:{c:'#8a3b2e',r:.8,mt:0,t:'roof'},fabric:{c:'#7a8a99',r:.97,mt:0}};
 const PNAME={wood:'Wood',concrete:'Concrete',tiles:'Ceramic tiles',glass:'Glass',metal:'Metal',brick:'Brick',paint:'Painted',marble:'Marble',roof:'Roofing',fabric:'Fabric'};
 /* hints shown as tooltips on the catalog buttons */
-const HINTS={room:'Add a room of the type chosen above. You can also draw rooms in the 2D plan',wall:'Add a straight wall',floor:'Add a floor slab, for a terrace or garage floor',door:'Add a door. Drag it onto a wall and it cuts an opening',window:'Add a window. Drag it onto a wall and it cuts an opening',stairs:'Add straight stairs. The default rise equals one floor',roof:'Add a roof over the top floor',column:'Add a structural column',sdoor:'Add a sliding glass door. Drag it onto a wall',lstairs:'Add L-shaped stairs with a landing',photo:'Turn house photos into a 3D model using an external service',ref:'Show an image behind the plan so you can trace over it',model:'Import your own GLB, GLTF or OBJ model'};
+const HINTS={room:'Add a room of the type chosen above. You can also draw rooms in the 2D plan',wall:'Add a straight wall',floor:'Add a floor slab, for a terrace or garage floor',door:'Add a door. Drag it onto a wall and it cuts an opening',window:'Add a window. Drag it onto a wall and it cuts an opening',stairs:'Add straight stairs. The default rise equals one floor',roof:'Add a roof over the top floor',column:'Add a structural column',sdoor:'Add a sliding glass door. Drag it onto a wall',lstairs:'Add L-shaped stairs with a landing',photo:'Store house photos as references. Automatic 3D needs your own reconstruction service',ref:'Show an image behind the plan so you can trace over it',model:'Import your own GLB, GLTF or OBJ model'};
 function hintFor(cat,l,k){if(HINTS[k]&&cat!=='Materials')return HINTS[k];if(cat==='Materials')return 'Apply '+l.toLowerCase()+' to the selected object';const d=DEF[k];/* no project is loaded yet when the catalog is first built, so fall back to meters */let f=v=>v.toFixed(2)+' m';try{if(P)f=fmt}catch(e){}return d?`Add ${l.toLowerCase()} (${f(d.w)} x ${f(d.d)} x ${f(d.h)})`:l}
 const CAT={
 Build:[['Add Room','room'],['Add Wall','wall'],['Add Floor','floor'],['Add Door','door'],['Add Window','window'],['Add Stairs','stairs'],['Add Roof','roof'],['Add Column','column'],['Add Sliding Door','sdoor'],['Add L-Shaped Stairs','lstairs']],
@@ -344,7 +350,7 @@ new ResizeObserver(resize3).observe(p3);
 tc.addEventListener('change',invalidate);
 tc.addEventListener('dragging-changed',e=>{controls.enabled=!e.value&&!walk.on;if(e.value&&tc.object)s0=tc.object.scale.clone();else finishTransform()});
 tc.addEventListener('objectChange',()=>{const it=sel(),g=tc.object;if(!it||!g)return;it.x=g.position.x;it.z=g.position.z;it.y=g.position.y-elev(it);it.rot=2*Math.atan2(g.quaternion.y,g.quaternion.w);bhUpdate();draw2D();liveProps()});
-function finishTransform(){const it=sel(),g=tc.object;if(!it||!g)return;if(tc.mode==='scale'&&s0){const r=g.scale.clone().divide(s0);it.w=Math.max(.02,it.w*r.x);if(it.type!=='floor')it.h=Math.max(.02,it.h*r.y);it.d=Math.max(.02,it.d*r.z)}refresh(it);commit();renderProps()}
+function finishTransform(){const it=sel(),g=tc.object;if(!it||!g)return;if(tc.mode==='scale'&&s0){const r=g.scale.clone().divide(s0);it.w=Math.max(.02,it.w*r.x);if(it.type!=='floor')it.h=Math.max(.02,it.h*r.y);it.d=Math.max(.02,it.d*r.z)}/* FIX D5: after dragging a door or window with the Move gizmo, snap it to a wall within 0.5 m */if(tc.mode==='translate'&&(it.type==='door'||it.type==='window')){const nw=nearestWall(it.floor,it.x,it.z,.5);if(nw){it.x=nw.x;it.z=nw.z;it.rot=nw.A}}refresh(it);commit();renderProps()}
 function setTool(m){tc.setMode(m);tc.showX=tc.showZ=m!=='rotate';hl('#gTool',m);applySnap();invalidate()}
 function applySnap(){tc.setTranslationSnap(P&&P.snapOn?P.snap:null);tc.setRotationSnap(P&&P.snapOn?Math.PI/12:null)}
 /* environment */
@@ -368,7 +374,7 @@ function rebuildStruct(fid,skip){for(const o of P.items)if(o.floor===fid&&(o.typ
 function refresh(it){rebuild(it);if(AFFECT.has(it.type))rebuildStruct(it.floor,it.id);draw2D();invalidate()}
 function applyVisibility(){/* FIX #3: rebuild walls so openings follow the visible doors and windows */P.floors.forEach(f=>rebuildStruct(f.id));P.items.forEach(it=>{const g=G.get(it.id);if(g)g.visible=vis(it)});syncSel();invalidate()}
 function syncSel(){const it=sel(),g=it&&G.get(it.id);if(g&&g.visible&&!it.locked&&!walk.on&&!DISP.preview){if(tc.object!==g)tc.attach(g)}else tc.detach();bhUpdate();invalidate()}
-function select(id){flushNudge();selId=id;syncSel();renderProps();renderObjList();draw2D();st();if(id)tab('props')}
+function select(id){flushNudge();selId=id;syncSel();renderProps();renderObjList();draw2D();st();if(id)tab('props');/* FIX D1: highlight the Properties button on narrow screens when something is selected */const bR=$('#bR');if(bR)bR.classList.toggle('on',!!id)}
 /* picking */
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
 function pick(e){const r=el3.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);const objs=[];G.forEach(g=>{if(g.visible)objs.push(g)});const hs=ray.intersectObjects(objs,true);for(const h of hs){let o=h.object;while(o&&!o.userData.id)o=o.parent;if(o)return{id:o.userData.id,point:h.point}}const gh=ray.intersectObject(ground)[0];return gh?{id:null,point:gh.point}:null}
@@ -383,8 +389,8 @@ function addMeas(p){if(meas.pts.length>=2)clearMeas();meas.pts.push(p.clone());c
 function setView(v){if(walk.on)return;const t=controls.target,d=Math.max(6,camera.position.distanceTo(t));const o={front:[0,0,d],side:[d,0,0],top:[0,d,.001],persp:[d*.62,d*.55,d*.62]}[v];camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.update();invalidate()}
 function resetCam(){if(walk.on)return;camera.position.set(9,8,11);controls.target.set(0,1,0);controls.update();invalidate()}
 /* walkthrough */
-function enterWalk(){if(walk.on)return;if(mode==='2d')setMode('3d');walk.saved={p:camera.position.clone(),t:controls.target.clone()};const r=P.items.find(o=>o.type==='room'&&o.floor===P.cur);camera.position.set(r?r.x:0,elev({floor:P.cur})+1.6,r?r.z:0);walk.yaw=0;walk.pitch=0;camera.rotation.order='YXZ';camera.rotation.set(0,0,0);controls.enabled=false;walk.on=true;$('#walkui').style.display='block';applyHelpers();toast('Walkthrough: W/A/S/D move, arrows turn, drag to look, Esc exit')}
-function exitWalk(){if(!walk.on)return;walk.on=false;walk.keys.clear();$('#walkui').style.display='none';camera.rotation.order='XYZ';camera.position.copy(walk.saved.p);controls.target.copy(walk.saved.t);controls.enabled=true;controls.update();applyHelpers()}
+function enterWalk(){if(walk.on)return;if(mode==='2d')setMode('3d');walk.saved={p:camera.position.clone(),t:controls.target.clone()};const r=P.items.find(o=>o.type==='room'&&o.floor===P.cur);camera.position.set(r?r.x:0,elev({floor:P.cur})+1.6,r?r.z:0);walk.yaw=0;walk.pitch=0;camera.rotation.order='YXZ';camera.rotation.set(0,0,0);controls.enabled=false;walk.on=true;document.body.classList.add('walking');$('#walkui').style.display='block';applyHelpers();toast('Walkthrough: W/A/S/D move, arrows turn, drag to look, Esc exit')}
+function exitWalk(){if(!walk.on)return;walk.on=false;document.body.classList.remove('walking');walk.keys.clear();$('#walkui').style.display='none';camera.rotation.order='XYZ';camera.position.copy(walk.saved.p);controls.target.copy(walk.saved.t);controls.enabled=true;controls.update();applyHelpers()}
 function walkStep(dt){const k=walk.keys;let f=(k.has('f')?1:0)-(k.has('b')?1:0),s=(k.has('sr')?1:0)-(k.has('sl')?1:0),t=(k.has('tl')?1:0)-(k.has('tr')?1:0);if(!f&&!s&&!t)return;walk.yaw+=t*1.8*dt;const spd=(k.has('fast')?5:2.5)*dt,sy=Math.sin(walk.yaw),cy_=Math.cos(walk.yaw);camera.position.x+=(-sy*f+cy_*s)*spd;camera.position.z+=(-cy_*f-sy*s)*spd;camera.rotation.set(walk.pitch,walk.yaw,0);invalidate()}
 el3.addEventListener('pointermove',e=>{if(!walk.on||!e.buttons)return;walk.yaw-=(e.clientX-lastP[0])*.004;walk.pitch=clamp(walk.pitch-(e.clientY-lastP[1])*.004,-1.2,1.2);lastP=[e.clientX,e.clientY];camera.rotation.set(walk.pitch,walk.yaw,0);invalidate()});
 $$('#walkui [data-w]').forEach(b=>{const k=b.dataset.w;b.onpointerdown=e=>{e.preventDefault();walk.keys.add(k)};['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>walk.keys.delete(k)))});
@@ -405,7 +411,7 @@ function redo(){flushNudge();if(H.i<H.s.length-1){H.i++;restore(H.s[H.i])}}
 function restore(s){const o=JSON.parse(s);o.it.forEach(i=>{if(typeof i.tex==='string'&&i.tex[0]==='@'){const d=K2T.get(i.tex.slice(1));if(d)i.tex=d;else delete i.tex}});P.floors=o.f;P.items=o.it;P.cur=o.c;if(!P.items.some(i=>i.id===selId))selId=null;rebuildAll();select(selId);renderScene();draw2D();histUI();scheduleSave()}
 function histUI(){const u=$('[data-id=undo]'),r=$('[data-id=redo]');if(u)u.disabled=H.i<=0;if(r)r.disabled=H.i>=H.s.length-1}
 function spot(){let x,z;if(mode==='2d'){[x,z]=toW(cv2.clientWidth/2,cv2.clientHeight/2)}else{x=controls.target.x;z=controls.target.z}const sn=v=>P.snapOn?Math.round(v/P.snap)*P.snap:v;x=sn(x);z=sn(z);let n=0;while(n++<30&&P.items.some(o=>o.floor===P.cur&&Math.abs(o.x-x)<.2&&Math.abs(o.z-z)<.2)){x+=.5;z+=.5}return[x,z]}
-function addItem(type,o={},pick_=true,silent=false){const d=DEF[type],[x,z]=o.x!=null?[o.x,o.z]:spot();const it={id:uid(),type,name:d.n,floor:P.cur,x,y:d.y||0,z,rot:0,w:d.w,h:d.h,d:d.d,mat:d.mat,color:d.color,locked:false,hidden:false,...(type==='room'?{fmat:d.fmat,fcolor:d.fcolor,label:d.label}:{}),...(type==='roof'?{rtype:'gable'}:{}),...o};if(P.renov.base)it.ext=true;P.items.push(it);if(silent){rebuild(it);return it}refresh(it);if(pick_)select(it.id);renderObjList();commit();if(innerWidth<900)closePanels();return it}
+function addItem(type,o={},pick_=true,silent=false){const d=DEF[type],[x,z]=o.x!=null?[o.x,o.z]:spot();const it={id:uid(),type,name:d.n,floor:P.cur,x,y:d.y||0,z,rot:0,w:d.w,h:d.h,d:d.d,mat:d.mat,color:d.color,locked:false,hidden:false,...(type==='room'?{fmat:d.fmat,fcolor:d.fcolor,label:d.label}:{}),...(type==='roof'?{rtype:'gable'}:{}),...o};/* FIX D5: a door or window added without a position snaps to the nearest wall (within 1.5 m) so it cuts an opening at once */if((type==='door'||type==='window')&&o.x==null){const nw=nearestWall(P.cur,x,z,1.5);if(nw){it.x=nw.x;it.z=nw.z;it.rot=nw.A}}if(P.renov.base)it.ext=true;P.items.push(it);if(silent){rebuild(it);return it}refresh(it);if(pick_)select(it.id);renderObjList();commit();if(innerWidth<900)closePanels();return it}
 function addRoom(){const k=$('#roomType')?$('#roomType').value:'Living Room',r=ROOMS[k];addItem('room',{name:k,label:k,w:r[0],d:r[1],h:r[2],fmat:r[3],fcolor:r[4]})}
 function del(id=selId){flushNudge();const it=byId(id);if(!it)return;if(it.locked){toast('Object is locked. Unlock it first.','err');return}P.items=P.items.filter(o=>o!==it);const g=G.get(id);if(g){world.remove(g);disposeObj(g);G.delete(id)}if(selId===id)selId=null;rebuildStruct(it.floor);syncSel();renderProps();renderObjList();draw2D();commit();invalidate()}
 function dup(){flushNudge();const it=sel();if(!it)return;const c=JSON.parse(JSON.stringify(it));c.id=uid();c.name=it.name+' copy';c.x+=.5;c.z+=.5;c.locked=false;delete c.orig;if(P.renov.base)c.ext=true;P.items.push(c);refresh(c);select(c.id);commit()}
@@ -500,6 +506,8 @@ function tab(n){$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.
 $$('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 function st(){if(!P)return;const it=sel();$('#st2').textContent=it?`${it.name}: ${fmt(it.w)} x ${fmt(it.h)} x ${fmt(it.d)}`:`${P.items.filter(o=>o.floor===P.cur).length} objects on ${(P.floors[fIdx(P.cur)]||{}).name}`}
 const closePanels=()=>$$('#left,#right').forEach(a=>a.classList.remove('open'));
+/* FIX D1: on narrow screens a tap on the canvas area closes an open side panel */
+$('#center').addEventListener('pointerdown',()=>{if(innerWidth<=900)closePanels()},true);
 function closeModal(){if(MODAL){MODAL.remove();MODAL=null}}
 function modal(title,html,btns=[]){closeModal();const b=document.createElement('div');b.className='mback';b.innerHTML=`<div class="mbox"><div class="mh"><b>${title}</b><button class="x" aria-label="Close">&times;</button></div><div class="mb"></div><div class="mf"></div></div>`;$('.mb',b).innerHTML=html;const mf=$('.mf',b);btns.forEach(o=>{const x=document.createElement('button');x.className='btn '+(o.c||'');x.textContent=o.t;x.onclick=()=>{const r=o.fn&&o.fn(b);if(r!==false)closeModal()};mf.append(x)});$('.x',b).onclick=closeModal;b.addEventListener('pointerdown',e=>{if(e.target===b)closeModal()});document.body.append(b);MODAL=b;return b}
 const confirmBox=msg=>new Promise(res=>{modal('Please confirm',`<p>${esc(msg)}</p>`,[{t:'Cancel',fn:()=>res(false)},{t:'Confirm',c:'dng',fn:()=>res(true)}])});
@@ -508,7 +516,7 @@ function showCtx(x,y){const it=sel();if(!it)return;const acts=[['Duplicate',dup]
 addEventListener('pointerdown',e=>{if(!e.target.closest('#ctx'))$('#ctx').style.display='none'},true);
 
 /* toolbar, view bars, library */
-function buildTop(){const top=$('#top'),T=[['new','new','New','New project',newProject],['open','open','Open','Open and manage projects',projectsDialog],['save','save','Save','Save project (Ctrl+S)',()=>saveNow(true)],0,['undo','undo','Undo','Undo (Ctrl+Z)',undo],['redo','redo','Redo','Redo (Ctrl+Y)',redo],0,['m2d','plan','2D Plan','2D floor plan',()=>setMode('2d')],['m3d','cube','3D View','3D view',()=>setMode('3d')],['msplit','split','Split','Split 2D and 3D',()=>setMode('split')],0,['photo','photo','Photo to 3D','Reference photos and AI reconstruction',()=>photoStudio()],['shot','cam','Screenshot','Take screenshot',()=>screenshot()],['exp','export','Export','Export and import',exportDialog],['help','help','Help','Help and tips',help]];
+function buildTop(){const top=$('#top'),T=[['new','new','New','New project',newProject],['open','open','Open','Open and manage projects',projectsDialog],['save','save','Save','Save project (Ctrl+S)',()=>saveNow(true)],0,['undo','undo','Undo','Undo (Ctrl+Z)',undo],['redo','redo','Redo','Redo (Ctrl+Y)',redo],0,['m2d','plan','2D Plan','2D floor plan',()=>setMode('2d')],['m3d','cube','3D View','3D view',()=>setMode('3d')],['msplit','split','Split','Split 2D and 3D',()=>setMode('split')],0,['photo','photo','Photos','Reference photos. Automatic 3D needs your own reconstruction service',()=>photoStudio()],['shot','cam','Screenshot','Take screenshot',()=>screenshot()],['exp','export','Export','Export and import',exportDialog],['help','help','Help','Help and tips',help]];
  top.innerHTML=`<button class="tb mob" id="bL" title="Tools">${ic('tools')}</button><div class="logo"><i></i>Plan3D</div><button class="tb" id="pname" title="Rename project"></button><span class="sep"></span>`+T.map(t=>t?`<button class="tb" data-id="${t[0]}" title="${t[3]}">${ic(t[1])}<span>${t[2]}</span></button>`:'<span class="sep"></span>').join('')+`<button class="tb mob" id="bR" title="Properties">${ic('props')}</button>`;
  T.forEach(t=>{if(t)$(`[data-id=${t[0]}]`,top).onclick=()=>t[4]()});
  $('#pname').onclick=async()=>{const v=await promptBox('Project name',P.name);if(v){P.name=v;$('#pname').textContent=v;scheduleSave()}};
@@ -585,7 +593,7 @@ function renderScene(){const e=P.env,r=P.renov,el=$('#scene');
  <div class="btns">${[['bed','Add bedroom'],['kit','Extend kitchen'],['bath','Add bathroom'],['fl2','Add second floor'],['liv','Extend living room'],['roof','Roof extension']].map(a=>`<button class="btn" data-a="ext" data-x="${a[0]}">${a[1]}</button>`).join('')}</div>
  <div class="btns"><button class="btn dng" data-a="rclear">Clear original baseline</button></div>`
  :`<p class="mu">Recreate the existing house first (use a reference photo), then lock it as the original. Extensions are added without changing it.</p><div class="btns"><button class="btn pri" data-a="rbase">Mark current house as original</button></div>`}
- <h4>Reference photos</h4><div class="btns"><button class="btn" data-a="photo">Open Photo to 3D</button></div>
+ <h4>Reference photos</h4><div class="btns"><button class="btn" data-a="photo">Open reference photos</button></div>
  <h4>Objects on this floor</h4><div id="olist"></div>`;renderObjList()}
 function renderObjList(){const o=$('#olist');if(!o)return;const l=P.items.filter(i=>i.floor===P.cur);o.innerHTML=l.length?l.map(i=>`<div class="orow${i.id===selId?' s':''}${i.hidden?' h':''}" data-id="${esc(i.id)}"><span>${esc(i.name)}</span><span class="mu">${i.locked?'locked':i.type}</span></div>`).join(''):'<div class="empty">No objects on this floor yet.</div>'}
 const sc_=$('#scene');
@@ -609,7 +617,10 @@ function extend(k){const g0=P.floors[0].id,rooms=P.items.filter(i=>i.type==='roo
  const room=(label,w,d,x,z)=>{const r=ROOMS[label];return addItem('room',{name:label,label,w,d,h:2.8,x,z,floor:g0,fmat:r[3],fcolor:r[4]},false)};
  if(k==='bed')room('Bedroom',3.5,3.5,bb[2]+1.75,bb[1]+1.75);
  else if(k==='bath')room('Bathroom',2,2.5,bb[2]+1,bb[1]+1.25);
- else if(k==='kit'||k==='liv'){const lab=k==='kit'?'Kitchen':'Living Room',r=rooms.find(i=>(i.label||'').toLowerCase()===lab.toLowerCase());if(r)addItem('room',{name:lab+' Extension',label:lab+' Ext.',w:2.5,d:r.d,h:r.h,x:r.x+r.w/2+1.25,z:r.z,floor:g0,fmat:r.fmat,fcolor:r.fcolor},false);else{toast(`No "${lab}" room found. Added next to the house.`);room(lab,3,3.5,bb[2]+1.5,bb[1]+1.75)}}
+ else if(k==='kit'||k==='liv'){const lab=k==='kit'?'Kitchen':'Living Room',r=rooms.find(i=>(i.label||'').toLowerCase()===lab.toLowerCase());/* FIX D6: try the right, left, front and back side of the room and use the first one that does not overlap an existing room */
+  const free=(x,z,w,d)=>!P.items.some(o=>o.type==='room'&&o.floor===g0&&Math.abs(o.x-x)<(o.w+w)/2-.01&&Math.abs(o.z-z)<(o.d+d)/2-.01);
+  const c=r?[[2.5,r.d,r.x+r.w/2+1.25,r.z],[2.5,r.d,r.x-r.w/2-1.25,r.z],[r.w,2.5,r.x,r.z+r.d/2+1.25],[r.w,2.5,r.x,r.z-r.d/2-1.25]].find(a=>free(a[2],a[3],a[0],a[1])):null;
+  if(c)addItem('room',{name:lab+' Extension',label:lab+' Ext.',w:c[0],d:c[1],h:r.h,x:c[2],z:c[3],floor:g0,fmat:r.fmat,fcolor:r.fcolor},false);else{toast(r?`No free side next to the ${lab}. Added next to the house.`:`No "${lab}" room found. Added next to the house.`);room(lab,3,3.5,bb[2]+1.5,bb[1]+1.75)}}
  else if(k==='fl2'){let f=P.floors[1];if(!f){f={id:uid(),name:'Second Floor',visible:true};P.floors.push(f)}if(P.items.some(i=>i.floor===f.id&&i.type==='room'))return toast('The second floor already has rooms','err');P.cur=f.id;addItem('room',{name:'Upper Floor',label:'Upper Floor',w:bb[2]-bb[0],d:bb[3]-bb[1],h:2.8,x:(bb[0]+bb[2])/2,z:(bb[1]+bb[3])/2,floor:f.id,fmat:'wood',fcolor:'#b88a5a'},false);renderScene();draw2D()}
  else if(k==='roof'){const fl=P.floors[P.floors.length-1].id,rs=P.items.filter(i=>i.type==='room'&&i.floor===fl),ex=rs.filter(i=>i.ext),b=bbox(ex.length?ex:rs);addItem('roof',{w:b[2]-b[0]+.8,d:b[3]-b[1]+.8,x:(b[0]+b[2])/2,z:(b[1]+b[3])/2,floor:fl,y:2.8},false)}}
 
@@ -633,7 +644,8 @@ function validate(o,keep){if(!o||typeof o!=='object'||!Array.isArray(o.floors)||
  const b=blank(typeof o.name==='string'&&o.name?o.name.slice(0,80):'Imported project');if(keep&&o.id)b.id=safeId(o.id,40)||b.id;
  const fl=o.floors.filter(f=>f&&typeof f.id==='string'&&safeId(f.id)).map(f=>({id:safeId(f.id),name:String(f.name||'Floor').slice(0,30),visible:f.visible!==false})).filter((f,i,a)=>a.findIndex(x=>x.id===f.id)===i);if(!fl.length)throw new Error('The project has no floors.');
  b.floors=fl;b.cur=fl.some(f=>f.id===safeId(o.cur))?safeId(o.cur):fl[0].id;b.unit=o.unit==='ft'?'ft':'m';b.snap=[.1,.25,.5,1].includes(o.snap)?o.snap:.25;b.snapOn=o.snapOn!==false;if(+o.created)b.created=+o.created;
- if(o.env&&typeof o.env==='object'){const e=o.env;b.env={bg:['studio','sky','sunset'].includes(e.bg)?e.bg:'studio',night:!!e.night,sun:clamp(+e.sun||1.1,0,2.5),az:clamp(+e.az||45,0,360),el:clamp(+e.el||50,8,85),shadows:e.shadows!==false}}
+ /* FIX F4: 0 is a valid sun value, so test for a finite number instead of truthiness */
+ if(o.env&&typeof o.env==='object'){const e=o.env,nf=(v,d)=>v!==null&&v!==''&&v!==undefined&&Number.isFinite(+v)?+v:d;b.env={bg:['studio','sky','sunset'].includes(e.bg)?e.bg:'studio',night:!!e.night,sun:clamp(nf(e.sun,1.1),0,2.5),az:clamp(nf(e.az,45),0,360),el:clamp(nf(e.el,50),8,85),shadows:e.shadows!==false}}
  if(Array.isArray(o.camera)&&o.camera.length===6&&o.camera.every(Number.isFinite))b.camera=o.camera;
  b.refs=Array.isArray(o.refs)?o.refs.filter(r=>r&&typeof r.data==='string'&&r.data.startsWith('data:image')).map(r=>({id:safeId(r.id)||uid(),name:String(r.name||'photo').slice(0,60),data:r.data})):[];
  if(o.assets&&typeof o.assets==='object')for(const[k,a]of Object.entries(o.assets))if(a&&typeof a.data==='string'&&a.data.startsWith('data:')&&['glb','gltf','obj'].includes(a.ext))b.assets[k]={name:String(a.name||'model').slice(0,60),ext:a.ext,data:a.data};
@@ -663,9 +675,9 @@ $('#refx').onclick=()=>{$('#refov').style.display='none';REF.under=false;$('#ref
 $('#refo').oninput=e=>{REF.opa=+e.target.value;draw2D()};$('#refw').oninput=e=>{REF.width=+e.target.value;draw2D()};
 $('#reft').onchange=e=>{REF.under=e.target.checked;if(REF.under&&mode==='3d')setMode('split');draw2D()};
 function photoStudio(){let k={};try{k=JSON.parse(LS.get('p3d_api')||'{}')||{}}catch(e){k={}}
- const m=modal('Photo to 3D',`<p class="mu">Upload one or more photos of an existing house or room. They are stored with the project and used as references.</p>
+ const m=modal('Reference photos',`<p class="mu">Upload one or more photos of an existing house or room. They are stored with the project and used as references.</p>
  <div class="btns"><button class="btn pri" id="phu">Upload photos</button></div><div class="thumbs" id="phg"></div>
- <h4>AI reconstruction</h4><div class="note" id="phn">Real photo-to-3D needs an external reconstruction service. None is configured, so no 3D model is generated automatically. Use the manual workflow below, or enter your service details.</div>
+ <h4>Optional: AI reconstruction (needs your own service)</h4><div class="note" id="phn">Real photo-to-3D needs an external reconstruction service. None is configured, so no 3D model is generated automatically. Use the manual workflow below, or enter your service details.</div>
  <div class="row"><label>Endpoint URL</label><input type="text" id="apiu" placeholder="https://your-service/reconstruct" value="${esc(k.url||'')}"></div>
  <div class="row"><label>API key</label><input type="password" id="apik" value="${esc(k.key||'')}"></div>
  <div class="row"><label>Quality</label><select id="apiq">${['draft','standard','high'].map(q=>`<option${k.q===q?' selected':''}>${q}</option>`).join('')}</select></div>
