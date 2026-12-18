@@ -239,7 +239,51 @@ const tint=(g,it,dl)=>own(g,new THREE.MeshStandardMaterial({color:new THREE.Colo
 function bx(g,w,h,d,x,yb,z,mat){const geo=new THREE.BoxGeometry(w,h,d),uv=geo.attributes.uv;for(let i=0;i<uv.count;i++){const f=i>>2;let su,sv;if(f<2){su=d;sv=h}else if(f<4){su=w;sv=d}else{su=w;sv=h}uv.setXY(i,uv.getX(i)*su,uv.getY(i)*sv)}const m=new THREE.Mesh(geo,mat);m.position.set(x,yb+h/2,z);m.castShadow=m.receiveShadow=true;g.add(m);return m}
 function cy(g,rt,rb,h,x,yb,z,mat,seg=18){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);m.position.set(x,yb+h/2,z);m.castShadow=m.receiveShadow=true;g.add(m);return m}
 function sp(g,r,x,y,z,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),mat);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m}
-const roomWalls=it=>[[0,-it.d/2+WT/2,0,it.w],[0,it.d/2-WT/2,0,it.w],[it.w/2-WT/2,0,Math.PI/2,it.d-2*WT],[-it.w/2+WT/2,0,Math.PI/2,it.d-2*WT]];
+/* ===== FIX F-POLY: polygon rooms. A room may carry `pts`, its outline as [x,z] pairs in room-local
+   coordinates, centred on the bounding box (it.w and it.d always hold that bounding box). Without `pts` the room is the
+   usual w x d rectangle, so old projects behave exactly as before. ===== */
+const polyA2=p=>{let a=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];a+=p[i][0]*q[1]-q[0]*p[i][1]}return a};
+/* outline with positive signed area, so the inward normal of an edge (dx,dz) is (-dz,dx) */
+function roomPts(it){const p=it.pts?it.pts.map(v=>[v[0],v[1]]):[[-it.w/2,-it.d/2],[it.w/2,-it.d/2],[it.w/2,it.d/2],[-it.w/2,it.d/2]];if(polyA2(p)<0)p.reverse();return p}
+const roomArea=it=>it.pts?Math.abs(polyA2(it.pts))/2:it.w*it.d;
+function polyCentroid(p){let a=0,cx=0,cz=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length],k=p[i][0]*q[1]-q[0]*p[i][1];a+=k;cx+=(p[i][0]+q[0])*k;cz+=(p[i][1]+q[1])*k}if(Math.abs(a)<1e-9)return[p.reduce((s,v)=>s+v[0],0)/p.length,p.reduce((s,v)=>s+v[1],0)/p.length];return[cx/(3*a),cz/(3*a)]}
+const roomCenter=it=>{if(!it.pts)return[it.x,it.z];const[lx,lz]=polyCentroid(roomPts(it)),c=Math.cos(it.rot),s=Math.sin(it.rot);return[it.x+lx*c+lz*s,it.z-lx*s+lz*c]};
+function inPoly(p,x,z){let r=false;for(let i=0,j=p.length-1;i<p.length;j=i++){if((p[i][1]>z)!==(p[j][1]>z)&&x<(p[j][0]-p[i][0])*(z-p[i][1])/(p[j][1]-p[i][1])+p[i][0])r=!r}return r}
+function segDist(x,z,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz,t=l2?clamp(((x-a[0])*dx+(z-a[1])*dz)/l2,0,1):0;return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)}
+const polyEdgeDist=(p,x,z)=>Math.min(...p.map((a,i)=>segDist(x,z,a,p[(i+1)%p.length])));
+function segCross(a,b,c,d){const o=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]),d1=o(c,d,a),d2=o(c,d,b),d3=o(a,b,c),d4=o(a,b,d);return((d1>1e-9&&d2<-1e-9)||(d1<-1e-9&&d2>1e-9))&&((d3>1e-9&&d4<-1e-9)||(d3<-1e-9&&d4>1e-9))}
+/* a usable room outline: 3 to 64 corners, edges at least 10 cm, no crossings, no corner touching another edge, area of at least 0.2 */
+function polyOK(p){const n=p.length;if(n<3||n>64||Math.abs(polyA2(p))/2<.2)return false;
+ for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];if(Math.hypot(a[0]-b[0],a[1]-b[1])<.1)return false}
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){if(j===i+1||(i===0&&j===n-1))continue;if(segCross(p[i],p[(i+1)%n],p[j],p[(j+1)%n]))return false}
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++){if(j===i||(j+1)%n===i)continue;if(segDist(p[i][0],p[i][1],p[j],p[(j+1)%n])<.05)return false}
+ return true}
+/* inset outline: each edge moved inward by h (mitred corners) */
+function polyDirs(p){return p.map((a,i)=>{const b=p[(i+1)%p.length],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[(b[0]-a[0])/l,(b[1]-a[1])/l]})}
+function polyInset(p,h){const n=p.length,u=polyDirs(p);return p.map((v,i)=>{const A=u[(i+n-1)%n],B=u[i],a=[-A[1],A[0]],b=[-B[1],B[0]],den=Math.max(.3,1+a[0]*b[0]+a[1]*b[1]);return[v[0]+h*(a[0]+b[0])/den,v[1]+h*(a[1]+b[1])/den]})}
+/* walls of a polygon room as [centreX,centreZ,angle,length] in room-local coordinates, like the rectangle version.
+   At every corner the incoming wall is lengthened and the outgoing wall shortened by the same amount, so the boxes meet
+   without overlapping. This is exact for 90 degree corners. Other angles can show a small gap or overlap. */
+function polyWallsLocal(it){const p=roomPts(it),n=p.length,h=WT/2,u=polyDirs(p),q=polyInset(p,h),
+ ext=u.map((B,i)=>{const A=u[(i+n-1)%n];return Math.min(.5,h*Math.abs(Math.tan(Math.atan2(A[0]*B[1]-A[1]*B[0],A[0]*B[0]+A[1]*B[1])/2)))}),out=[];
+ for(let i=0;i<n;i++){const B=u[i],j=(i+1)%n,s=[q[i][0]+ext[i]*B[0],q[i][1]+ext[i]*B[1]],e=[q[j][0]+ext[j]*B[0],q[j][1]+ext[j]*B[1]],len=(e[0]-s[0])*B[0]+(e[1]-s[1])*B[1];if(len<.05)continue;out.push([(s[0]+e[0])/2,(s[1]+e[1])/2,Math.atan2(-B[1],B[0]),len])}
+ return out}
+const roomWalls=it=>it.pts?polyWallsLocal(it):[[0,-it.d/2+WT/2,0,it.w],[0,it.d/2-WT/2,0,it.w],[it.w/2-WT/2,0,Math.PI/2,it.d-2*WT],[-it.w/2+WT/2,0,Math.PI/2,it.d-2*WT]];
+/* re-centre the outline on its bounding box and refresh w and d, keeping the room where it is in the world */
+function normPoly(it){let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;for(const[x,z]of it.pts){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}const cx=(x0+x1)/2,cz=(z0+z1)/2,c=Math.cos(it.rot),s=Math.sin(it.rot);it.x=+(it.x+cx*c+cz*s).toFixed(4);it.z=+(it.z-cx*s+cz*c).toFixed(4);it.pts=it.pts.map(([x,z])=>[+(x-cx).toFixed(4),+(z-cz).toFixed(4)]);it.w=Math.max(.02,x1-x0);it.d=Math.max(.02,z1-z0)}
+function scalePts(it,fx,fz){if(it.pts)it.pts=it.pts.map(([x,z])=>[x*fx,z*fz])}
+/* ===== FIX F-STAIR: footprint of a staircase in world coordinates, and the openings it needs in the slab above ===== */
+function stairFoot(o){const hw=o.w/2,hd=o.d/2,sw=Math.min(1.1,Math.min(o.w,o.d)/2),L=o.style==='L'?[[-hw,-hd],[-hw+sw,-hd],[-hw+sw,hd-sw],[hw,hd-sw],[hw,hd],[-hw,hd]]:[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]],c=Math.cos(o.rot),s=Math.sin(o.rot);return L.map(([lx,lz])=>[o.x+lx*c+lz*s,o.z-lx*s+lz*c])}
+function clipRect(poly,x0,z0,x1,z1){const E=[[p=>p[0]>=x0,(a,b)=>[x0,a[1]+(x0-a[0])/(b[0]-a[0])*(b[1]-a[1])]],[p=>p[0]<=x1,(a,b)=>[x1,a[1]+(x1-a[0])/(b[0]-a[0])*(b[1]-a[1])]],[p=>p[1]>=z0,(a,b)=>[a[0]+(z0-a[1])/(b[1]-a[1])*(b[0]-a[0]),z0]],[p=>p[1]<=z1,(a,b)=>[a[0]+(z1-a[1])/(b[1]-a[1])*(b[0]-a[0]),z1]]];let out=poly;
+ for(const[inside,cut]of E){const inp=out;out=[];for(let i=0;i<inp.length;i++){const a=inp[(i+inp.length-1)%inp.length],b=inp[i];if(inside(b)){if(!inside(a))out.push(cut(a,b));out.push(b)}else if(inside(a))out.push(cut(a,b))}}return out}
+const nextFloor=fid=>(P.floors[fIdx(fid)+1]||{}).id;
+/* openings in this room's floor slab where a staircase from the floor below comes up, in room-local coordinates */
+function stairHoles(it){const i0=fIdx(it.floor);if(i0<1)return[];const below=P.floors[i0-1].id,out=[],c=Math.cos(it.rot),s=Math.sin(it.rot),pol=it.pts?roomPts(it):null;
+ for(const o of P.items){if(o.type!=='stairs'||o.floor!==below||o.hidden||o.y+o.h<FH*.7)continue;
+  let poly=stairFoot(o).map(([x,z])=>{const dx=x-it.x,dz=z-it.z;return[dx*c-dz*s,dx*s+dz*c]});
+  if(pol){if(!poly.every(v=>inPoly(pol,v[0],v[1])))continue}else poly=clipRect(poly,-it.w/2+.02,-it.d/2+.02,it.w/2-.02,it.d/2-.02);
+  if(poly.length>=3&&Math.abs(polyA2(poly))>.1)out.push(poly)}
+ return out}
 function opsFor(it,cx,cz,a,len){const c=Math.cos(it.rot),s=Math.sin(it.rot),wx=it.x+cx*c+cz*s,wz=it.z-cx*s+cz*c,A=it.rot+a,ux=Math.cos(A),uz=-Math.sin(A),nx=Math.sin(A),nz=Math.cos(A),out=[];
  for(const o of P.items){if((o.type!=='door'&&o.type!=='window')||o.floor!==it.floor||!vis(o))continue;const vx=o.x-wx,vz=o.z-wz,pu=vx*ux+vz*uz,pn=vx*nx+vz*nz;if(Math.abs(pn)>.3||Math.abs(Math.sin(o.rot-A))>.35)continue;
   const a0=Math.max(-len/2,pu-o.w/2),a1=Math.min(len/2,pu+o.w/2);if(a1-a0<.05)continue;const oy=o.y-it.y;out.push([a0,a1,clamp(oy,0,it.h),clamp(oy+o.h,0,it.h)])}
