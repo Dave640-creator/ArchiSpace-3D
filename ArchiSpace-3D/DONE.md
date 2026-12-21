@@ -48,3 +48,14 @@ See section G of the audit report. Highest remaining items: vendor three.js inst
 - Database/storage (F7/F8/F9) skipped by request; deployment not executed (needs hosting account).
 - Added `dist/index.html` (standalone build via `tools/build-standalone.mjs`, three.js inlined; double-click works offline). Tested on file:// : 26 objects, no errors. Rebuild after every edit to index.html.
 - Fix: root `index.html` opens by double-click again (file:// -> CDN importmap, http(s) -> vendor/three). Tested on file:// with 26 objects, no errors.
+
+## UI/UX redesign (2026-12-21)
+- CSS-only/markup-light redesign; all event handlers kept. Flat neutral dark tokens (`--p1..p3,--in,--bd2`, radius 3px, 12px base), 40px top bar with underline-style active state, compact object library (one column, chevron categories), collapsible sections in Properties and Scene (`sectionize()`, state saved in LS `p3d_secs`), restyled search/inputs/file input, segmented status bar (tool, units, snap, coords/hint, selection, save state) via `stInfo()`.
+- Mobile: status bar trimmed to tool + selection. Tested 1440x900, 768x1024, 390x844; all 13 t_*.js scripts pass, no console errors.
+
+## UI polish round 2 (2026-12-21)
+- Library: real 3D thumbnails (`thumb()`, separate 96px renderer, cached, built lazily per open category), material swatches, 2-column tiles; search matches name+category, auto-opens matches, "no match" note, Esc clears, `/` focuses search, fold state restored.
+- Properties: sections General / Dimensions / Transform / Options / Material / Actions.
+- Empty state card (`#empty`, shown in 3D/split when the project has no objects; hidden in 2D so drawing is not blocked) with Draw a room / Open 2D plan / Load sample house / Open project.
+- Tooltips: fast custom tooltip (`#tip`, mouse only), aria-labels on toolbar buttons, active/disabled states, more viewport spacing.
+- Tests: all t_*.js pass, t_ui2.js added; harness uses `.last()` for the sample button (the empty state has a second one). Standalone dist rebuilt and tested on file://.

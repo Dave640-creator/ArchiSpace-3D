@@ -65,3 +65,6 @@ Headless Chromium (Playwright) with a local copy of three.js 0.160.0 answering t
 
 ## Update 2026-12-21
 three.js is vendored (`vendor/three`, importmap uses `./vendor/...`), so the app must be served over http (not file://). Test harness `tests/lib.js` serves `/vendor/*` from disk. Accessibility helpers: `announce()`, `labelFor()`, modal focus trap. Keys `[` `]` step objects.
+
+Redesign note: h4 headings in `#props`/`#scene` are auto-wrapped into `.csec` by `sectionize()` after each render. Status bar spans: st4 (tool/units/snap), st1 (coords/hint), st2 (selection), st3 (save).
+Thumbnails: `thumb(type)` builds DEF[type] via construct() on a second WebGLRenderer; `fillThumbs()` fills open categories. Empty state: `updateEmpty()` (called from st()/setMode). Tooltips: `wireUI()` swaps title -> data-tip.
