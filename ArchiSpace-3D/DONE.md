@@ -59,3 +59,13 @@ See section G of the audit report. Highest remaining items: vendor three.js inst
 - Empty state card (`#empty`, shown in 3D/split when the project has no objects; hidden in 2D so drawing is not blocked) with Draw a room / Open 2D plan / Load sample house / Open project.
 - Tooltips: fast custom tooltip (`#tip`, mouse only), aria-labels on toolbar buttons, active/disabled states, more viewport spacing.
 - Tests: all t_*.js pass, t_ui2.js added; harness uses `.last()` for the sample button (the empty state has a second one). Standalone dist rebuilt and tested on file://.
+
+## Round 3: labels, slab, props, build tools, camera (2026-12-21)
+- LABELS (root cause: 2D drew room/furniture names at fixed centres, 3D put the label at the room centre under furniture). Now `placeLabels()` (2D) and `relabelAll()` (3D) share `roomSpot()`: pick the spot inside the room (polygon-aware) with least overlap with other text, dimension labels, the selection size label and furniture. Long names shrink; furniture names that do not fit or collide are hidden (full names in Objects list / Properties). 3D label texture shrinks long text instead of cutting it.
+- FLOOR SLAB: measured: room slabs are flush with the walls (bbox equals room bounds), top at floor level; not detached. Real defects fixed: Add Floor / Add Room dropped at an arbitrary spot on top of existing rooms (`freeSpot()` now finds the nearest free place) and coplanar tops z-fought (standalone slab top is now +5 mm).
+- PROPERTIES: units in labels, Position stacked with X/Y/Z colours matching the gizmo, no spinners, select-all on focus, sliders show values (%, degrees).
+- BUILD tools grouped: Rooms and walls (room type selector lives here), Doors and windows, Stairs, Roof and structure; hint line; Add Room emphasised.
+- CAMERA: presets glide, active preset highlighted (cleared on orbit), new Fit (selection or whole house, key F; double-click an object focuses it), keys 1-4 for views, nav hint in status bar.
+- GIZMO: tooltips explain arrows/squares/rings/handles; status bar hint updates with tool, selection and snap (2D tool hints too).
+- ADD FEEDBACK: plan pulse, 3D grow-in, message says what was added and what to do next (door/window say whether they snapped to a wall).
+- Tests: t_lbl.js, t_slab.js, t_ui3.js added; all t_*.js pass with no console errors.
