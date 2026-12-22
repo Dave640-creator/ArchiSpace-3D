@@ -30,3 +30,4 @@ How to work on this project. Rules 1 to 7 come from your audit brief and the way
 - Serve over http(s); keep `vendor/three` in sync with importmap version (0.160.0). New interactive controls need `aria-label` or a linked `<label>`.
 - After editing `index.html`, rebuild `dist/index.html` (`node tools/build-standalone.mjs`) before delivering.
 - New panel headings use `<h4>` (they become collapsible automatically). Use the CSS tokens, not hard-coded colours.
+- Use theme tokens for every new colour so Light and Blueprint themes keep working; test a new UI in Light and Dark.

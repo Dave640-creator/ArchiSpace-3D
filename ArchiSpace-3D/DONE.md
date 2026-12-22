@@ -69,3 +69,8 @@ See section G of the audit report. Highest remaining items: vendor three.js inst
 - GIZMO: tooltips explain arrows/squares/rings/handles; status bar hint updates with tool, selection and snap (2D tool hints too).
 - ADD FEEDBACK: plan pulse, 3D grow-in, message says what was added and what to do next (door/window say whether they snapped to a wall).
 - Tests: t_lbl.js, t_slab.js, t_ui3.js added; all t_*.js pass with no console errors.
+
+## Theme changer (2026-12-22)
+- Top bar "Appearance" button (half-circle icon) opens a dialog: themes Dark (default), Light, Blueprint and accents Teal/Blue/Orange/Violet/Green; applied live and remembered in the browser (LS `p3d_theme`, `p3d_accent`, applied by a tiny head script so there is no flash).
+- Implementation: CSS tokens swapped through `html[data-theme]` / `html[data-accent]`; hard-coded rgba colours replaced by `color-mix()` of tokens; 2D plan follows via `planTheme()` (reads `--ac`). 3D scene background stays the project's own Scene setting (Studio/Sky/...), exports and PNG plan keep their own colours.
+- Tests: t_theme.js (switch, persist across reload, back to dark); all t_*.js still pass.

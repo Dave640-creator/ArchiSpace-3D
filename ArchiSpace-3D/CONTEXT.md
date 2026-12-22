@@ -69,3 +69,4 @@ three.js is vendored (`vendor/three`, importmap uses `./vendor/...`), so the app
 Redesign note: h4 headings in `#props`/`#scene` are auto-wrapped into `.csec` by `sectionize()` after each render. Status bar spans: st4 (tool/units/snap), st1 (coords/hint), st2 (selection), st3 (save).
 Thumbnails: `thumb(type)` builds DEF[type] via construct() on a second WebGLRenderer; `fillThumbs()` fills open categories. Empty state: `updateEmpty()` (called from st()/setMode). Tooltips: `wireUI()` swaps title -> data-tip.
 Labels: `roomSpot()/placeLabels()/relabelAll()/FLAT/TAKEN/LBQ`. Add feedback: `pulse()/popIn()/addNote()/freeSpot()`. Camera: `camTo()/setView()/fit3D()`. Hints: `updateHint()`.
+Themes: `THEMES/ACCS/applyTheme()/themeDialog()/planTheme()`; new UI colours must use CSS tokens (`--p1..p3,--bd,--tx,--mu,--ac,--onac`), never raw colours.
